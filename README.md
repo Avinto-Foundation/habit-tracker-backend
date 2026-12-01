@@ -215,7 +215,26 @@ All days are in **your profile's time zone**. You only ever see your own habits;
 
 Other people are only ever shown as a "card": name, @username, photo and bio. Emails are never shown.
 
-**Habit privacy:** each habit has `visibility`: `friends` (default, friends see it and its streak on your profile) or `private` (only you). Archived habits and check-in notes are never shown to others. The usernames `search`, `admin`, `me` and `api` are reserved because they're words in URLs.
+### Squads endpoints
+
+Private groups of 2–10 people. Only members can see a squad (anyone else gets 404). You can be in as many squads as you like.
+
+| Method | URL | What it does |
+|---|---|---|
+| GET | `/api/squads/` | Your squads, with member count and your role (`owner` / `member`) |
+| POST | `/api/squads/` | Create a squad (`name`, optional `icon`, `description`); you become the owner |
+| GET | `/api/squads/<id>/` | The squad page: members with their shared habits, streaks and done-today; pending invites |
+| PATCH | `/api/squads/<id>/` | Edit (owner only) |
+| DELETE | `/api/squads/<id>/` | Delete for everyone (owner only) |
+| POST | `/api/squads/<id>/invites/` | Invite a **friend** (`{"username": "..."}`, owner only, max 30 per hour). Members + pending invites can't go over 10 |
+| DELETE | `/api/squads/<id>/invites/<invite_id>/` | Cancel an invite (owner only) |
+| GET | `/api/squads/invites/` | Squad invites sent to you |
+| POST | `/api/squads/invites/<id>/accept/` | Join the squad |
+| POST | `/api/squads/invites/<id>/decline/` | Say no (silently) |
+| POST | `/api/squads/<id>/leave/` | Leave. If the owner leaves, the longest member takes over; the last one out deletes the squad |
+| DELETE | `/api/squads/<id>/members/<username>/` | Remove a member (owner only, silent) |
+
+**Habit privacy:** each habit has `visibility`: `friends` (default: friends **and squad mates** see it and its streak) or `private` (only you). Archived habits and check-in notes are never shown to others. The usernames `search`, `admin`, `me` and `api` are reserved because they're words in URLs.
 
 ## Testing
 

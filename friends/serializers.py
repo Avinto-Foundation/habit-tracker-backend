@@ -91,8 +91,8 @@ class SharedHabitSerializer(serializers.Serializer):
 class ProfileSerializer(SearchResultSerializer):
     """Someone's profile page. Needs `statuses` and `habits` in the context.
 
-    `habits` is null when the viewer isn't allowed to see them (not friends), so the
-    app can tell "not friends" apart from "friends, but nothing shared".
+    `habits` is null when the viewer isn't allowed to see them (not friends and not in
+    a squad together), so the app can tell that apart from "nothing shared".
     """
 
     date_joined = serializers.DateTimeField(read_only=True)
@@ -119,7 +119,7 @@ class ProfileSerializer(SearchResultSerializer):
 
     @extend_schema_field(SharedHabitSerializer(many=True, allow_null=True))
     def get_habits(self, user) -> list | None:
-        """Habits shared with friends, with streaks. Null if you're not friends."""
+        """Shared habits with streaks. Null unless you're friends or in a squad together."""
         habits = self.context["habits"]
         return None if habits is None else SharedHabitSerializer(habits, many=True).data
 

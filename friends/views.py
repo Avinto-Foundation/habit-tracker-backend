@@ -12,6 +12,7 @@ from rest_framework.throttling import ScopedRateThrottle
 
 from habits.models import Habit
 from habits.streaks import shared_habits
+from squads.services import are_squad_mates
 
 from . import services
 from .models import Friendship
@@ -93,7 +94,7 @@ class UserProfileView(generics.GenericAPIView):
         description=(
             "Anyone logged in sees the **card** (name, @username, photo, bio, joined date) and "
             "how you relate (`friendship_status`, `friendship_id`).\n\n"
-            "**Friends** also see `habits`: the person's active habits set to "
+            "**Friends and squad mates** also see `habits`: the person's active habits set to "
             "`visibility: friends`, with streaks and whether they're done today (in the "
             "owner's time zone). Check-in notes are never shown. For everyone else `habits` "
             "is `null`. Habits set to `private` are never shown to anyone else.\n\n"
@@ -109,7 +110,7 @@ class UserProfileView(generics.GenericAPIView):
         relation = statuses[user.pk][0]
 
         habits = None
-        if relation in (services.FRIENDS, services.SELF):
+        if relation in (services.FRIENDS, services.SELF) or are_squad_mates(request.user, user):
             visible = (
                 Habit.objects.filter(
                     owner=user, archived=False, visibility=Habit.Visibility.FRIENDS

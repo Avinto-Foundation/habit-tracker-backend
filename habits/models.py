@@ -59,7 +59,7 @@ class Habit(models.Model):
         TIMES_PER_WEEK = "times_per_week", "Times per week"
 
     class Visibility(models.TextChoices):
-        FRIENDS = "friends", "Friends can see it"
+        FRIENDS = "friends", "Friends and squad mates can see it"
         PRIVATE = "private", "Only me"
 
     owner = models.ForeignKey(
@@ -89,7 +89,8 @@ class Habit(models.Model):
         max_length=10,
         choices=Visibility.choices,
         default=Visibility.FRIENDS,
-        help_text="Who else can see this habit (and its streak) on your profile.",
+        help_text="Who else can see this habit (and its streak): friends and squad "
+        "mates, or only you.",
     )
     archived = models.BooleanField(
         default=False, help_text="Archived habits are hidden but keep their history."
