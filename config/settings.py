@@ -55,6 +55,7 @@ INSTALLED_APPS = [
     "accounts",
     "habits",
     "friends",
+    "squads",
 ]
 
 MIDDLEWARE = [
@@ -136,6 +137,8 @@ REST_FRAMEWORK = {
         "password_change": "10/hour",
         # Stops anyone from spamming friend requests.
         "friend_request": "20/hour",
+        # Stops a squad owner from spamming invites.
+        "squad_invite": "30/hour",
     },
 }
 
@@ -189,6 +192,8 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "REST API for the Social Habit Tracker (AMPW Capstone).",
     "VERSION": "0.1.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    # One name for choice lists used in several places.
+    "ENUM_NAME_OVERRIDES": {"SquadRoleEnum": "squads.serializers.ROLES"},
 }
 
 
