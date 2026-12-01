@@ -4,21 +4,29 @@ A web app where friends build habits together. Users track daily habits, keep th
 
 This repo is the **Django REST API**. The web app lives in [habit-tracker-frontend](https://github.com/Avinto-Foundation/habit-tracker-frontend).
 
-> **Status:** 🚧 Sprint 1 (setup & authentication). Sections marked *(planned)* are not built yet.
+> **Status:** 🚧 Sprint 2 done (accounts, habits & streaks, profile, friends, Docker). Sprint 3 (squads & social) in progress. Items marked *(planned)* are not built yet.
 
 AMPW Capstone Project · 28 Oct 2026 to 4 Jan 2027 · Student: Samikshya Adhikari · Supervisor: Prayusha Giri
 
 ## Features
 
-- [ ] User registration & login (email + password, JWT)
-- [ ] Google sign-in
-- [ ] Habits with flexible schedules, check-ins and time-zone-aware streaks
-- [ ] Squads: invites, live check-ins (WebSockets), reactions, nudges
-- [ ] Challenges with pledges (eSewa / Stripe **test mode only**)
-- [ ] Points, levels & badges
-- [ ] Email reminders
-- [ ] Roles & permissions: Member, Squad owner, Admin
-- [ ] Public communities, GitHub/Strava integrations *(stretch)*
+**Done**
+- [x] Sign up & login (email + password, JWT with "Remember me"), Google sign-in, password reset by email
+- [x] Habits with flexible schedules (every day / specific days / times per week), archive and delete
+- [x] Check-ins for today or yesterday with notes; time-zone-aware streaks, completion rate and month calendar
+- [x] Today overview (everything for the home page in one request)
+- [x] Profile: bio, profile photo (resized, location data removed), change password
+- [x] Friends: search people, friend requests, friends list, unfriend
+- [x] Privacy: per-habit visibility (friends / only me); friends see each other's shared habits and streaks
+- [x] Docker: database + API + web app with one command
+
+**Planned**
+- [ ] Squads (private groups) and invites: invite link and invite by email *(Sprint 3)*
+- [ ] Activity feed, reactions, nudges, notifications, live updates (WebSockets) *(Sprint 3)*
+- [ ] Reminders and push notifications *(Sprint 3)*
+- [ ] Challenges with live progress and pledges, premium subscription (Stripe **test mode only**) *(Sprint 4)*
+- [ ] GitHub integration *(Sprint 4)*
+- [ ] Admin panel, roles & permissions, deployment *(Sprint 4)*
 
 ## Tech stack
 
@@ -31,6 +39,8 @@ AMPW Capstone Project · 28 Oct 2026 to 4 Jan 2027 · Student: Samikshya Adhikar
 | API docs | Swagger / OpenAPI (`drf-spectacular`) |
 | CORS | `django-cors-headers` |
 | Config | `python-dotenv` |
+| Images | [Pillow](https://python-pillow.org) (profile photos) |
+| Containers | [Docker](https://www.docker.com) + Docker Compose |
 | Real-time | Django Channels *(planned, Sprint 3)* |
 | Testing | [pytest](https://pytest.org) + `pytest-django` |
 
@@ -142,7 +152,7 @@ Create a `.env` file in the project root. Never commit `.env`; only commit `.env
 | `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` | *(optional)* SMTP login, e.g. a Gmail address + App Password | `you@gmail.com` |
 | `DEFAULT_FROM_EMAIL` | *(optional)* Sender shown on emails | `HabitSquad <you@gmail.com>` |
 
-More variables (Stripe, eSewa) will be added in later sprints.
+More variables (Stripe, push notifications, GitHub) will be added in later sprints.
 
 **Emails in development:** by default nothing is really sent; emails (like password reset links) are printed in the terminal where `python manage.py runserver` is running. See `.env.example` to send real emails with Gmail.
 
@@ -169,6 +179,26 @@ Every endpoint is documented with Swagger/OpenAPI, including request body, respo
 
 **Using tokens:** send the access token on every request as `Authorization: Bearer <access>`. Access tokens last 15 minutes; refresh tokens last 1 day (7 days with `remember_me`). Each refresh returns a new refresh token and blocks the old one. In Swagger, click **Authorize** and paste an access token.
 
+### Habits & check-ins endpoints
+
+All days are in **your profile's time zone**. You only ever see your own habits; someone else's habit id gives 404.
+
+| Method | URL | What it does |
+|---|---|---|
+| GET | `/api/habits/` | Your active habits (`?archived=true` for archived ones) |
+| POST | `/api/habits/` | Create a habit (only `name` is required) |
+| GET | `/api/habits/<id>/` | One habit |
+| PATCH | `/api/habits/<id>/` | Edit, archive (`{"archived": true}`) or change `visibility` |
+| DELETE | `/api/habits/<id>/` | Delete for good, with its history |
+| GET | `/api/habits/today/` | Everything for the Today page: habits due today, progress, streaks |
+| GET | `/api/habits/<id>/stats/?month=YYYY-MM` | Current / longest streak, last-30-days %, total, week progress, month calendar |
+| GET | `/api/habits/<id>/checkins/?from=&to=` | Check-ins (dates inclusive) |
+| POST | `/api/habits/<id>/checkins/` | Check in for today, or yesterday with `{"date": "YYYY-MM-DD"}`. Safe to send twice (201 new, 200 already done) |
+| PATCH | `/api/habits/<id>/checkins/<date>/` | Edit the note |
+| DELETE | `/api/habits/<id>/checkins/<date>/` | Undo (today or yesterday only) |
+
+**Streak rules:** days the habit isn't scheduled don't count; weekly habits count weeks that met the goal; today isn't "missed" until it's over.
+
 ### Friends endpoints
 
 | Method | URL | What it does |
@@ -194,18 +224,25 @@ Every API endpoint has pytest tests (project guideline).
 ```bash
 pytest                 # run all tests
 pytest -v              # verbose
-pytest --cov           # with coverage (needs pytest-cov)
+pytest tests/test_friends_api.py   # one file
+pytest --cov           # with coverage (pip install pytest-cov first)
 ```
+
+The API docs are checked too: `python manage.py spectacular --validate --fail-on-warn --file schema.yml` must finish without warnings.
 
 ## Project structure
 
 ```
 habit-tracker-backend/
 ├── config/            # Django settings, urls, asgi/wsgi
-├── accounts/          # Custom user, auth, Google sign-in
-├── habits/            # Habits, schedules, check-ins, streaks (Sprint 2)
-├── squads/            # Squads, reactions, nudges (Sprint 3)
-├── challenges/        # Challenges, pledges, payments (Sprint 4)
+├── accounts/          # Custom user, auth, Google sign-in, password reset, profile photo
+├── habits/            # Habits, check-ins, streaks & stats (streaks.py), user time zones (dates.py)
+├── friends/           # Friend requests, friendships, search, someone's profile
+├── tests/             # pytest tests, one file per area
+├── squads/            # Squads, invites, feed, reactions, nudges (planned, Sprint 3)
+├── challenges/        # Challenges, pledges, payments (planned, Sprint 4)
+├── Dockerfile
+├── docker-compose.yml # database + API + web app
 ├── manage.py
 ├── requirements.txt
 ├── pytest.ini
