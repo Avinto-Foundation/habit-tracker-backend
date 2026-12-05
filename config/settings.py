@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     "habits",
     "friends",
     "squads",
+    "feed",
 ]
 
 MIDDLEWARE = [

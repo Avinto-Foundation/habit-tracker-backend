@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
@@ -10,6 +11,8 @@ from rest_framework import generics, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
+
+from feed.services import record_checkin
 
 from .dates import is_today_or_yesterday
 from .models import CheckIn, Habit
@@ -248,7 +251,10 @@ class CheckInListCreateView(HabitCheckInsMixin, generics.GenericAPIView):
     def post(self, request, habit_id):
         serializer = CheckInSerializer(data=request.data, context={"habit": self.get_habit()})
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        with transaction.atomic():
+            checkin = serializer.save()
+            if serializer.was_created:
+                record_checkin(checkin)  # friends and squad mates see it in their feed
         code = status.HTTP_201_CREATED if serializer.was_created else status.HTTP_200_OK
         return Response(serializer.data, status=code)
 
