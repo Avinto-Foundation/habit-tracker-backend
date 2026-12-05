@@ -77,7 +77,10 @@ class PublicTokenView(generics.GenericAPIView):
             "Email and username are unique (upper/lower case is ignored). The password must "
             "follow Django's rules: at least 8 characters, not too common, not only numbers "
             "and not too similar to your name, username or email. `timezone` is optional "
-            "and defaults to `UTC`."
+            "and defaults to `UTC`.\n\n"
+            "`invite_code` is optional: the code from a friend's invite link. The new user "
+            "then gets a **friend request** from that friend (to accept or decline). A wrong "
+            "or old code is ignored, so it never blocks sign-up."
         ),
         tags=["auth"],
         examples=[
@@ -246,7 +249,9 @@ class GoogleLoginView(PublicTokenView):
             "- **email already has an account** → logs in to that account (**200**)\n"
             "- **new email** → creates an account (**201**) with the name from Google and a "
             "username made from the email (e.g. `john_doe`). It has no password.\n\n"
-            "Returns the same tokens as normal login, plus `created`."
+            "Returns the same tokens as normal login, plus `created`.\n\n"
+            "`invite_code` (optional) works like in sign-up, but only when a new account is "
+            "created."
         ),
         tags=["auth"],
         examples=[

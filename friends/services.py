@@ -13,6 +13,8 @@ FRIENDS = "friends"
 REQUEST_SENT = "request_sent"  # I asked them, waiting for their answer
 REQUEST_RECEIVED = "request_received"  # they asked me
 NONE = "none"
+# Every value, including "self" (profiles and invite links can be your own).
+ALL_STATUSES = [SELF, NONE, REQUEST_SENT, REQUEST_RECEIVED, FRIENDS]
 
 
 def between(user_a, user_b) -> Friendship | None:

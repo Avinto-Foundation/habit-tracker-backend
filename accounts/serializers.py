@@ -3,11 +3,14 @@ from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.models import update_last_login
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from google.auth.exceptions import GoogleAuthError, TransportError
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import exceptions, serializers, status
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
+
+from friends import invites
 
 from . import avatars, google, password_reset
 from .models import RESERVED_USERNAMES, validate_timezone
@@ -104,10 +107,29 @@ class RegisterSerializer(serializers.ModelSerializer):
         validators=[validate_timezone],
         help_text="Time zone name, e.g. Asia/Kathmandu. Defaults to UTC.",
     )
+    invite_code = serializers.CharField(
+        write_only=True,
+        required=False,
+        allow_blank=True,
+        max_length=64,
+        help_text=(
+            "Optional: the code from a friend's invite link. The new user then gets a friend "
+            "request from them (to accept or decline). A wrong or old code is ignored."
+        ),
+    )
 
     class Meta:
         model = User
-        fields = ["id", "full_name", "username", "email", "password", "password_confirm", "timezone"]
+        fields = [
+            "id",
+            "full_name",
+            "username",
+            "email",
+            "password",
+            "password_confirm",
+            "timezone",
+            "invite_code",
+        ]
         read_only_fields = ["id"]
 
     def validate_full_name(self, value: str) -> str:
@@ -139,10 +161,14 @@ class RegisterSerializer(serializers.ModelSerializer):
 
         return attrs
 
+    @transaction.atomic
     def create(self, validated_data: dict):
         validated_data.pop("password_confirm")
+        invite_code = validated_data.pop("invite_code", None)
         # create_user hashes the password; never store it as plain text.
-        return User.objects.create_user(**validated_data)
+        user = User.objects.create_user(**validated_data)
+        invites.request_from_link(invite_code, user)
+        return user
 
 
 class LoginSerializer(serializers.Serializer):
@@ -238,6 +264,17 @@ class GoogleLoginSerializer(serializers.Serializer):
         validators=[validate_timezone],
         help_text="Only used when a new account is created. Defaults to UTC.",
     )
+    invite_code = serializers.CharField(
+        write_only=True,
+        required=False,
+        allow_blank=True,
+        max_length=64,
+        help_text=(
+            "Optional, only used when a new account is created: the code from a friend's "
+            "invite link. The new user then gets a friend request from them (to accept or "
+            "decline). A wrong or old code is ignored."
+        ),
+    )
     access = serializers.CharField(read_only=True)
     refresh = serializers.CharField(read_only=True)
     user = UserSerializer(read_only=True)
@@ -272,6 +309,7 @@ class GoogleLoginSerializer(serializers.Serializer):
                 timezone=attrs["timezone"],
                 password=None,
             )
+            invites.request_from_link(attrs.get("invite_code"), user)
         elif not user.is_active:
             raise exceptions.AuthenticationFailed("This account is disabled.")
 

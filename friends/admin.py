@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Friendship
+from .models import Friendship, InviteLink
 
 
 @admin.register(Friendship)
@@ -16,3 +16,12 @@ class FriendshipAdmin(admin.ModelAdmin):
     autocomplete_fields = ["from_user", "to_user"]
     readonly_fields = ["created_at"]
     list_select_related = ["from_user", "to_user"]
+
+
+@admin.register(InviteLink)
+class InviteLinkAdmin(admin.ModelAdmin):
+    list_display = ["user", "code", "created_at"]
+    search_fields = ["user__username", "user__email", "code"]
+    autocomplete_fields = ["user"]
+    readonly_fields = ["created_at"]
+    list_select_related = ["user"]
