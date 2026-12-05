@@ -20,11 +20,12 @@ AMPW Capstone Project · 28 Oct 2026 to 4 Jan 2027 · Student: Samikshya Adhikar
 - [x] Privacy: per-habit visibility (friends / only me); friends see each other's shared habits and streaks
 - [x] Squads: private groups of 2–10 friends, invites (accept / decline), members' shared habits and streaks
 - [x] Personal invite links: people who sign up through your link get a friend request from you
+- [x] Activity feed: check-ins and streak milestones from you, your friends and squad mates
 - [x] Docker: database + API + web app with one command
 
 **Planned**
 - [ ] Invite by email *(Sprint 3)*
-- [ ] Activity feed, reactions, nudges, notifications, live updates (WebSockets) *(Sprint 3)*
+- [ ] Reactions, nudges, notifications, live updates (WebSockets) *(Sprint 3)*
 - [ ] Reminders and push notifications *(Sprint 3)*
 - [ ] Challenges with live progress and pledges, premium subscription (Stripe **test mode only**) *(Sprint 4)*
 - [ ] GitHub integration *(Sprint 4)*
@@ -248,6 +249,15 @@ Private groups of 2–10 people. Only members can see a squad (anyone else gets 
 | POST | `/api/squads/<id>/leave/` | Leave. If the owner leaves, the longest member takes over; the last one out deletes the squad |
 | DELETE | `/api/squads/<id>/members/<username>/` | Remove a member (owner only, silent) |
 
+### Activity feed
+
+| Method | URL | What it does |
+|---|---|---|
+| GET | `/api/feed/` | Newest first, 20 at a time (follow `next`): check-ins from you, your friends and squad mates, with the streak after each and a `milestone` at 7 / 30 / 100 / 365 days (4 / 12 / 52 weeks) |
+| GET | `/api/feed/?squad=<id>` | Only that squad's members (404 if you're not in it) |
+
+Checking in adds an item; undoing the check-in removes it. Only shared (`friends`) habits that aren't archived appear, and notes are never shown. Making a habit private later hides its past activity too.
+
 **Habit privacy:** each habit has `visibility`: `friends` (default: friends **and squad mates** see it and its streak) or `private` (only you). Archived habits and check-in notes are never shown to others. The usernames `search`, `admin`, `me` and `api` are reserved because they're words in URLs.
 
 ## Testing
@@ -272,7 +282,8 @@ habit-tracker-backend/
 ├── habits/            # Habits, check-ins, streaks & stats (streaks.py), user time zones (dates.py)
 ├── friends/           # Friend requests, friendships, search, someone's profile, invite links
 ├── tests/             # pytest tests, one file per area
-├── squads/            # Squads, members, squad invites (feed, reactions, nudges planned)
+├── squads/            # Squads, members, squad invites
+├── feed/              # Activity feed (reactions, nudges planned)
 ├── challenges/        # Challenges, pledges, payments (planned, Sprint 4)
 ├── Dockerfile
 ├── docker-compose.yml # database + API + web app
