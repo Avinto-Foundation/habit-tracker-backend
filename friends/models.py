@@ -1,3 +1,5 @@
+import secrets
+
 from django.conf import settings
 from django.db import models
 from django.db.models.functions import Greatest, Least
@@ -52,3 +54,29 @@ class Friendship(models.Model):
     def other(self, user):
         """The other person in this friendship, seen from `user`."""
         return self.to_user if self.from_user_id == user.pk else self.from_user
+
+
+def new_invite_code() -> str:
+    """A random, hard-to-guess code for an invite link, e.g. 'k3J9xQ2mZr8T'."""
+    return secrets.token_urlsafe(9)  # 9 random bytes -> 12 URL-safe characters
+
+
+class InviteLink(models.Model):
+    """A user's personal invite link: <frontend>/invite/<code>.
+
+    Whoever signs up through it gets a friend request from this user (they can
+    accept or decline). Making a new code means the old link stops working.
+    """
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="invite_link"
+    )
+    code = models.CharField(max_length=32, unique=True, default=new_invite_code)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return f"{self.user.username}: {self.code}"
+
+    @property
+    def url(self) -> str:
+        return f"{settings.FRONTEND_URL}/invite/{self.code}"

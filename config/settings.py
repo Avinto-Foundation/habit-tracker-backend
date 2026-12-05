@@ -139,6 +139,8 @@ REST_FRAMEWORK = {
         "friend_request": "20/hour",
         # Stops a squad owner from spamming invites.
         "squad_invite": "30/hour",
+        # Stops anyone from guessing invite codes (the lookup needs no login).
+        "invite_lookup": "60/hour",
     },
 }
 
@@ -193,7 +195,11 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "0.1.0",
     "SERVE_INCLUDE_SCHEMA": False,
     # One name for choice lists used in several places.
-    "ENUM_NAME_OVERRIDES": {"SquadRoleEnum": "squads.serializers.ROLES"},
+    "ENUM_NAME_OVERRIDES": {
+        "SquadRoleEnum": "squads.serializers.ROLES",
+        # friendship_status with "self" (profiles, invite links).
+        "RelationStatusEnum": "friends.services.ALL_STATUSES",
+    },
 }
 
 

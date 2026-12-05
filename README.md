@@ -18,10 +18,12 @@ AMPW Capstone Project · 28 Oct 2026 to 4 Jan 2027 · Student: Samikshya Adhikar
 - [x] Profile: bio, profile photo (resized, location data removed), change password
 - [x] Friends: search people, friend requests, friends list, unfriend
 - [x] Privacy: per-habit visibility (friends / only me); friends see each other's shared habits and streaks
+- [x] Squads: private groups of 2–10 friends, invites (accept / decline), members' shared habits and streaks
+- [x] Personal invite links: people who sign up through your link get a friend request from you
 - [x] Docker: database + API + web app with one command
 
 **Planned**
-- [ ] Squads (private groups) and invites: invite link and invite by email *(Sprint 3)*
+- [ ] Invite by email *(Sprint 3)*
 - [ ] Activity feed, reactions, nudges, notifications, live updates (WebSockets) *(Sprint 3)*
 - [ ] Reminders and push notifications *(Sprint 3)*
 - [ ] Challenges with live progress and pledges, premium subscription (Stripe **test mode only**) *(Sprint 4)*
@@ -164,7 +166,7 @@ Every endpoint is documented with Swagger/OpenAPI, including request body, respo
 
 | Method | Endpoint | Description |
 |---|---|---|
-| POST | `/api/auth/register/` | Create an account |
+| POST | `/api/auth/register/` | Create an account (optional `invite_code` from a friend's invite link) |
 | POST | `/api/auth/login/` | Log in with email + password (+ optional `remember_me`), returns access + refresh tokens and the user |
 | POST | `/api/auth/token/refresh/` | Get a new access token (and a new refresh token) |
 | POST | `/api/auth/logout/` | Log out (blacklist refresh token) |
@@ -215,6 +217,18 @@ All days are in **your profile's time zone**. You only ever see your own habits;
 
 Other people are only ever shown as a "card": name, @username, photo and bio. Emails are never shown.
 
+### Invite links
+
+Bring friends who aren't on HabitSquad yet. Nobody becomes friends without saying yes: signing up through a link (email or Google, with `invite_code`) gives the new user a **friend request** from the inviter to accept or decline.
+
+| Method | URL | What it does |
+|---|---|---|
+| GET | `/api/invite-link/` | Your personal link (`code` + `url`), made the first time |
+| POST | `/api/invite-link/reset/` | Make a new link; the old one stops working |
+| GET | `/api/invites/<code>/` | **No login needed:** whose link it is (their card). Logged in, also how you relate (`self`, `none`, `request_sent`, `request_received`, `friends`). Max 60 per hour |
+| POST | `/api/invites/<code>/accept/` | Become friends with the inviter (any pending request between you turns into the friendship) |
+| POST | `/api/invites/<code>/decline/` | Say no: removes their pending request to you (silent; never unfriends) |
+
 ### Squads endpoints
 
 Private groups of 2–10 people. Only members can see a squad (anyone else gets 404). You can be in as many squads as you like.
@@ -256,9 +270,9 @@ habit-tracker-backend/
 ├── config/            # Django settings, urls, asgi/wsgi
 ├── accounts/          # Custom user, auth, Google sign-in, password reset, profile photo
 ├── habits/            # Habits, check-ins, streaks & stats (streaks.py), user time zones (dates.py)
-├── friends/           # Friend requests, friendships, search, someone's profile
+├── friends/           # Friend requests, friendships, search, someone's profile, invite links
 ├── tests/             # pytest tests, one file per area
-├── squads/            # Squads, invites, feed, reactions, nudges (planned, Sprint 3)
+├── squads/            # Squads, members, squad invites (feed, reactions, nudges planned)
 ├── challenges/        # Challenges, pledges, payments (planned, Sprint 4)
 ├── Dockerfile
 ├── docker-compose.yml # database + API + web app

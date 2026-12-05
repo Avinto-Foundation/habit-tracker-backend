@@ -7,7 +7,7 @@ from habits.models import Habit
 from habits.serializers import WeekProgressSerializer
 
 from . import services
-from .models import Friendship
+from .models import Friendship, InviteLink
 
 User = get_user_model()
 
@@ -102,17 +102,7 @@ class ProfileSerializer(SearchResultSerializer):
         fields = [*SearchResultSerializer.Meta.fields, "date_joined", "habits"]
         read_only_fields = fields
 
-    @extend_schema_field(
-        serializers.ChoiceField(
-            choices=[
-                services.SELF,
-                services.NONE,
-                services.REQUEST_SENT,
-                services.REQUEST_RECEIVED,
-                services.FRIENDS,
-            ]
-        )
-    )
+    @extend_schema_field(serializers.ChoiceField(choices=services.ALL_STATUSES))
     def get_friendship_status(self, user) -> str:
         """`self` (your own profile), `none`, `request_sent`, `request_received` or `friends`."""
         return super().get_friendship_status(user)
@@ -171,3 +161,31 @@ class RequestListSerializer(serializers.Serializer):
 
     incoming = FriendshipSerializer(many=True, help_text="Requests waiting for my answer.")
     outgoing = FriendshipSerializer(many=True, help_text="My requests waiting for their answer.")
+
+
+# --- Invite links -----------------------------------------------------------------
+
+
+class InviteLinkSerializer(serializers.ModelSerializer):
+    """My personal invite link."""
+
+    url = serializers.CharField(read_only=True, help_text="The full link to share.")
+
+    class Meta:
+        model = InviteLink
+        fields = ["code", "url", "created_at"]
+        read_only_fields = fields
+
+
+class InviteSerializer(serializers.Serializer):
+    """Read-only: what an invite link shows (GET /api/invites/<code>/)."""
+
+    inviter = UserCardSerializer(help_text="Whose link this is.")
+    friendship_status = serializers.ChoiceField(
+        choices=services.ALL_STATUSES,
+        allow_null=True,
+        help_text="How you relate to the inviter; null when you're not logged in.",
+    )
+    friendship_id = serializers.IntegerField(
+        allow_null=True, help_text="Id of the request or friendship between you, or null."
+    )

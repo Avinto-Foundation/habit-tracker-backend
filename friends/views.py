@@ -6,7 +6,8 @@ from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiExample, OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import generics, status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 
@@ -14,10 +15,12 @@ from habits.models import Habit
 from habits.streaks import shared_habits
 from squads.services import are_squad_mates
 
-from . import services
+from . import invites, services
 from .models import Friendship
 from .serializers import (
     FriendshipSerializer,
+    InviteLinkSerializer,
+    InviteSerializer,
     ProfileSerializer,
     RequestListSerializer,
     SearchResultSerializer,
@@ -305,3 +308,144 @@ class UnfriendView(generics.GenericAPIView):
         friendship.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
+
+
+# --- Invite links -----------------------------------------------------------------
+
+INVITE_NOT_FOUND = OpenApiResponse(
+    description="Unknown code, or an old one (its owner made a new link)."
+)
+OWN_LINK = "This is your own invite link. Share it with friends instead."
+
+
+def _inviter(code):
+    inviter = invites.inviter_for(code)
+    if inviter is None:
+        raise NotFound("This invite link doesn't work any more. Ask your friend for a new one.")
+    return inviter
+
+
+def _check_not_mine(inviter, user):
+    if inviter.pk == user.pk:
+        raise ValidationError({"detail": OWN_LINK})
+
+
+class InviteLinkView(generics.GenericAPIView):
+    """GET /api/invite-link/: my personal invite link."""
+
+    serializer_class = InviteLinkSerializer
+
+    @extend_schema(
+        summary="My invite link",
+        description=(
+            "Your personal link to share with people who aren't on HabitSquad yet. Whoever "
+            "signs up through it gets a **friend request from you**, which they can accept or "
+            "decline. Made the first time you ask; the same link until you make a new one."
+        ),
+        tags=["invites"],
+        responses={200: InviteLinkSerializer},
+    )
+    def get(self, request):
+        return Response(self.get_serializer(invites.link_for(request.user)).data)
+
+
+class InviteLinkResetView(generics.GenericAPIView):
+    """POST /api/invite-link/reset/: make a new link; the old one stops working."""
+
+    serializer_class = InviteLinkSerializer
+
+    @extend_schema(
+        summary="Make a new invite link",
+        description="Gives you a new code. The **old link stops working at once** (useful if "
+        "it was shared somewhere you didn't want). Requests already sent stay.",
+        tags=["invites"],
+        request=None,
+        responses={200: InviteLinkSerializer},
+    )
+    def post(self, request):
+        return Response(self.get_serializer(invites.reset_link(request.user)).data)
+
+
+class InviteDetailView(generics.GenericAPIView):
+    """GET /api/invites/<code>/: whose link this is (no login needed)."""
+
+    serializer_class = InviteSerializer
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "invite_lookup"
+
+    @extend_schema(
+        summary="Open an invite link",
+        description=(
+            "**No login needed**, so the sign-up page can say \"Aarav invited you\". Shows "
+            "only the inviter's card (name, @username, photo, bio).\n\n"
+            "If you're logged in, `friendship_status` says how you relate to them (`self` for "
+            "your own link, `none`, `request_sent`, `request_received`, `friends`); otherwise "
+            "it's null. Limited to 60 per hour."
+        ),
+        tags=["invites"],
+        responses={200: InviteSerializer, 404: INVITE_NOT_FOUND},
+    )
+    def get(self, request, code):
+        inviter = _inviter(code)
+        relation, row = None, None
+        if request.user.is_authenticated:
+            relation, row = services.statuses_for(request.user, [inviter])[inviter.pk]
+        data = {
+            "inviter": inviter,
+            "friendship_status": relation,
+            "friendship_id": row.pk if row else None,
+        }
+        return Response(self.get_serializer(data).data)
+
+
+class InviteAcceptView(generics.GenericAPIView):
+    """POST /api/invites/<code>/accept/"""
+
+    serializer_class = FriendshipSerializer
+
+    @extend_schema(
+        summary="Accept an invite",
+        description=(
+            "Say yes to the person whose link this is: you're **friends** now. Any pending "
+            "request between you (either way) becomes the friendship. Already friends → "
+            "nothing changes. Your own link → 400."
+        ),
+        tags=["invites"],
+        request=None,
+        responses={
+            200: FriendshipSerializer,
+            400: OpenApiResponse(description=f'{{"detail": "{OWN_LINK}"}}'),
+            404: INVITE_NOT_FOUND,
+        },
+    )
+    def post(self, request, code):
+        inviter = _inviter(code)
+        _check_not_mine(inviter, request.user)
+        return Response(self.get_serializer(invites.accept(inviter, request.user)).data)
+
+
+class InviteDeclineView(generics.GenericAPIView):
+    """POST /api/invites/<code>/decline/"""
+
+    serializer_class = FriendshipSerializer
+
+    @extend_schema(
+        summary="Decline an invite",
+        description=(
+            "Say no: deletes the inviter's pending friend request to you, if there is one. "
+            "**Silent** (they aren't told). Never unfriends anyone. Your own link → 400."
+        ),
+        tags=["invites"],
+        request=None,
+        responses={
+            204: None,
+            400: OpenApiResponse(description=f'{{"detail": "{OWN_LINK}"}}'),
+            404: INVITE_NOT_FOUND,
+        },
+    )
+    def post(self, request, code):
+        inviter = _inviter(code)
+        _check_not_mine(inviter, request.user)
+        invites.decline(inviter, request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
