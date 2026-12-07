@@ -70,6 +70,11 @@ class MemberSerializer(serializers.Serializer):
     role = serializers.ChoiceField(choices=ROLES)
     joined_at = serializers.DateTimeField()
     habits = SharedHabitSerializer(many=True, help_text="Habits not set to private.")
+    nudged_today = serializers.BooleanField(help_text="I already nudged them today.")
+    can_nudge = serializers.BooleanField(
+        help_text="Show the Nudge button: not me, not nudged yet today, and they still have a "
+        "shared habit to do today."
+    )
 
 
 class PendingInviteSerializer(serializers.Serializer):

@@ -11,6 +11,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 
+from feed import services as feed_services
 from habits.models import Habit
 from habits.streaks import shared_habits
 from squads.services import are_squad_mates
@@ -102,7 +103,8 @@ class UserProfileView(generics.GenericAPIView):
             "owner's time zone). Check-in notes are never shown. For everyone else `habits` "
             "is `null`. Habits set to `private` are never shown to anyone else.\n\n"
             "Your own username gives `friendship_status: self` and shows your profile the "
-            "way friends see it (private habits left out). Usernames aren't case-sensitive."
+            "way friends see it (private habits left out). Usernames aren't case-sensitive.\n\n"
+            "`nudged_today` / `can_nudge` are for the Nudge button (see `POST /api/nudges/`)."
         ),
         tags=["friends"],
         responses={200: ProfileSerializer, 404: OpenApiResponse(description="No such user.")},
@@ -113,6 +115,7 @@ class UserProfileView(generics.GenericAPIView):
         relation = statuses[user.pk][0]
 
         habits = None
+        nudge = {"nudged_today": False, "can_nudge": False}
         if relation in (services.FRIENDS, services.SELF) or are_squad_mates(request.user, user):
             visible = (
                 Habit.objects.filter(
@@ -122,8 +125,16 @@ class UserProfileView(generics.GenericAPIView):
                 .order_by("created_at", "id")
             )
             habits = shared_habits(user, visible)
+            if relation != services.SELF:
+                already = user.pk in feed_services.nudged_today(request.user, [user])
+                nudge = feed_services.nudge_info(request.user, user, visible, True, already)
 
-        context = {**self.get_serializer_context(), "statuses": statuses, "habits": habits}
+        context = {
+            **self.get_serializer_context(),
+            "statuses": statuses,
+            "habits": habits,
+            "nudge": nudge,
+        }
         return Response(ProfileSerializer(user, context=context).data)
 
 

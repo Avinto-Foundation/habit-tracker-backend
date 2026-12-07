@@ -46,3 +46,65 @@ class Activity(models.Model):
 
     def __str__(self) -> str:
         return f"{self.actor.username}: {self.habit.name} on {self.date}"
+
+
+class Reaction(models.Model):
+    """Someone's emoji on a feed item. One per person per item (choosing another
+    emoji replaces it). Deleted with the item (and so with the check-in)."""
+
+    class Emoji(models.TextChoices):
+        FIRE = "fire", "🔥"
+        CLAP = "clap", "👏"
+        STRONG = "strong", "💪"
+        HEART = "heart", "❤️"
+
+    activity = models.ForeignKey(Activity, on_delete=models.CASCADE, related_name="reactions")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="reactions"
+    )
+    emoji = models.CharField(max_length=10, choices=Emoji.choices)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["activity", "user"], name="one_reaction_per_person"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user.username} {self.get_emoji_display()} on #{self.activity_id}"
+
+
+class Nudge(models.Model):
+    """A friendly poke ("Keep going!") to a friend or squad mate who hasn't finished
+    today. At most one per sender → receiver per day (the receiver's day)."""
+
+    class Message(models.TextChoices):
+        KEEP_GOING = "keep_going", "Keep going!"
+        YOU_GOT_THIS = "you_got_this", "You've got this!"
+        DONT_BREAK_STREAK = "dont_break_streak", "Don't break your streak!"
+
+    sender = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="nudges_sent"
+    )
+    receiver = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="nudges_received"
+    )
+    message = models.CharField(max_length=20, choices=Message.choices)
+    day = models.DateField(help_text="The receiver's calendar day when it was sent.")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(sender=models.F("receiver")), name="no_nudging_yourself"
+            ),
+            models.UniqueConstraint(
+                fields=["sender", "receiver", "day"], name="one_nudge_per_person_per_day"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.sender.username} → {self.receiver.username} ({self.day})"

@@ -97,15 +97,32 @@ class ProfileSerializer(SearchResultSerializer):
 
     date_joined = serializers.DateTimeField(read_only=True)
     habits = serializers.SerializerMethodField()
+    nudged_today = serializers.SerializerMethodField()
+    can_nudge = serializers.SerializerMethodField()
 
     class Meta(SearchResultSerializer.Meta):
-        fields = [*SearchResultSerializer.Meta.fields, "date_joined", "habits"]
+        fields = [
+            *SearchResultSerializer.Meta.fields,
+            "date_joined",
+            "habits",
+            "nudged_today",
+            "can_nudge",
+        ]
         read_only_fields = fields
 
     @extend_schema_field(serializers.ChoiceField(choices=services.ALL_STATUSES))
     def get_friendship_status(self, user) -> str:
         """`self` (your own profile), `none`, `request_sent`, `request_received` or `friends`."""
         return super().get_friendship_status(user)
+
+    def get_nudged_today(self, user) -> bool:
+        """I already nudged them today. Needs `nudge` in the context."""
+        return self.context["nudge"]["nudged_today"]
+
+    def get_can_nudge(self, user) -> bool:
+        """Show the Nudge button: friends or squad mates, not nudged yet today, and they
+        still have a shared habit to do today."""
+        return self.context["nudge"]["can_nudge"]
 
     @extend_schema_field(SharedHabitSerializer(many=True, allow_null=True))
     def get_habits(self, user) -> list | None:
