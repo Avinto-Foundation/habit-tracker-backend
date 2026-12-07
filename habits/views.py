@@ -13,6 +13,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from feed.services import record_checkin
+from live import events as live
 
 from .dates import is_today_or_yesterday
 from .models import CheckIn, Habit
@@ -254,7 +255,8 @@ class CheckInListCreateView(HabitCheckInsMixin, generics.GenericAPIView):
         with transaction.atomic():
             checkin = serializer.save()
             if serializer.was_created:
-                record_checkin(checkin)  # friends and squad mates see it in their feed
+                # Friends and squad mates see it in their feed (and live, if it's open).
+                live.feed_created(record_checkin(checkin), request)
         code = status.HTTP_201_CREATED if serializer.was_created else status.HTTP_200_OK
         return Response(serializer.data, status=code)
 
@@ -287,5 +289,8 @@ class CheckInDetailView(HabitCheckInsMixin, generics.GenericAPIView):
         checkin = self.get_object()
         if not is_today_or_yesterday(checkin.date, request.user):
             raise ValidationError({"date": "You can only undo today's or yesterday's check-in."})
+        activity = getattr(checkin, "activity", None)
+        if activity is not None:
+            live.feed_deleted(activity)
         checkin.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)

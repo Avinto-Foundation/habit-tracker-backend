@@ -22,11 +22,12 @@ AMPW Capstone Project · 28 Oct 2026 to 4 Jan 2027 · Student: Samikshya Adhikar
 - [x] Personal invite links: people who sign up through your link get a friend request from you
 - [x] Activity feed: check-ins and streak milestones from you, your friends and squad mates
 - [x] Reactions on feed items (🔥 👏 💪 ❤️) and nudges to friends / squad mates who haven't finished today
+- [x] Live updates over WebSockets: new check-ins, reactions and nudges appear without reloading
 - [x] Docker: database + API + web app with one command
 
 **Planned**
 - [ ] Invite by email *(Sprint 3)*
-- [ ] Notifications, live updates (WebSockets) *(Sprint 3)*
+- [ ] Notifications *(Sprint 3)*
 - [ ] Reminders and push notifications *(Sprint 3)*
 - [ ] Challenges with live progress and pledges, premium subscription (Stripe **test mode only**) *(Sprint 4)*
 - [ ] GitHub integration *(Sprint 4)*
@@ -45,7 +46,7 @@ AMPW Capstone Project · 28 Oct 2026 to 4 Jan 2027 · Student: Samikshya Adhikar
 | Config | `python-dotenv` |
 | Images | [Pillow](https://python-pillow.org) (profile photos) |
 | Containers | [Docker](https://www.docker.com) + Docker Compose |
-| Real-time | Django Channels *(planned, Sprint 3)* |
+| Real-time | [Django Channels](https://channels.readthedocs.io) + Daphne (ASGI), Redis in Docker (`channels-redis`) |
 | Testing | [pytest](https://pytest.org) + `pytest-django` |
 
 ## Prerequisites
@@ -120,6 +121,7 @@ docker compose exec backend python manage.py createsuperuser
 | React app | http://localhost:5173 |
 | API + Swagger | http://localhost:8000/api/docs/ |
 | PostgreSQL (Docker) | `localhost:5433` (5433, so it doesn't clash with a local PostgreSQL on 5432) |
+| Redis (Docker) | inside Docker only, for live updates and the cache |
 
 | Task | Command |
 |---|---|
@@ -149,7 +151,8 @@ Create a `.env` file in the project root. Never commit `.env`; only commit `.env
 | `DB_PASSWORD` | PostgreSQL password | `your-password` |
 | `DB_HOST` | Database host | `localhost` |
 | `DB_PORT` | Database port | `5432` |
-| `CORS_ALLOWED_ORIGINS` | Frontend URL(s) allowed to call the API | `http://localhost:5173` |
+| `CORS_ALLOWED_ORIGINS` | Frontend URL(s) allowed to call the API and open the live updates WebSocket | `http://localhost:5173` |
+| `REDIS_URL` | *(optional)* Redis for live updates and the cache; empty keeps them in memory (Docker sets it) | `redis://localhost:6379/0` |
 | `GOOGLE_CLIENT_ID` | OAuth Client ID from Google Cloud Console (same as frontend) | `1234-abc.apps.googleusercontent.com` |
 | `FRONTEND_URL` | Frontend address, used for links in emails | `http://localhost:5173` |
 | `EMAIL_BACKEND` | *(optional)* How emails are sent. Default prints them in the runserver terminal | `django.core.mail.backends.smtp.EmailBackend` |
@@ -273,6 +276,28 @@ Each feed item has `reactions` (count per emoji) and `my_reaction`. You can't re
 
 You can nudge **friends and squad mates** once per person per day (their day, in their time zone), and only while they still have a **shared habit due today that isn't done**. Private habits never count. Profiles and squad members have `can_nudge` and `nudged_today` for the Nudge button.
 
+### Live updates (WebSockets)
+
+| Method | URL | What it does |
+|---|---|---|
+| POST | `/api/ws-ticket/` | A one-time ticket (works once, within 30 seconds). Max 120/hour |
+| WebSocket | `ws://localhost:8000/ws/?ticket=<ticket>` | Live updates for the logged-in person |
+
+The app asks for a ticket and then opens the socket. The login token is never put in the address (addresses end up in logs). A missing, used or expired ticket closes the socket with code `4401`; only the frontend's address (`CORS_ALLOWED_ORIGINS`) may connect.
+
+Messages are JSON `{"type": ..., "data": ...}`, sent only after the change is saved:
+
+| Type | Data | Who gets it |
+|---|---|---|
+| `feed.created` | a feed item | the person, their friends and squad mates (shared habits only) |
+| `feed.deleted` | `{"id"}` | the same people (a check-in was undone) |
+| `reactions.updated` | `{"id", "reactions"}` | everyone who can see the item |
+| `nudge.received` | a nudge | only the person nudged |
+
+Send `{"type": "ping"}` to check the connection (answer: `{"type": "pong"}`).
+
+`manage.py runserver` serves WebSockets too (through Daphne). Without `REDIS_URL` live updates stay in that one process's memory, which is fine for development; Docker uses Redis. If sending fails, the request still succeeds: people just see the change on their next reload.
+
 **Habit privacy:** each habit has `visibility`: `friends` (default: friends **and squad mates** see it and its streak) or `private` (only you). Archived habits and check-in notes are never shown to others. The usernames `search`, `admin`, `me` and `api` are reserved because they're words in URLs.
 
 ## Testing
@@ -299,6 +324,7 @@ habit-tracker-backend/
 ├── tests/             # pytest tests, one file per area
 ├── squads/            # Squads, members, squad invites
 ├── feed/              # Activity feed, reactions, nudges
+├── live/              # Live updates: WebSocket tickets, consumer, events
 ├── challenges/        # Challenges, pledges, payments (planned, Sprint 4)
 ├── Dockerfile
 ├── docker-compose.yml # database + API + web app

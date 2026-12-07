@@ -21,6 +21,7 @@ COPY . .
 EXPOSE 8000
 
 # Apply database migrations, then start the development server on all network
-# interfaces (0.0.0.0), so it can be reached from outside the container.
-# (For deployment this will change to a production server such as gunicorn.)
+# interfaces (0.0.0.0), so it can be reached from outside the container. It runs
+# through Daphne (ASGI), so it serves the API and the live updates WebSocket.
+# (For deployment this will change to `daphne config.asgi:application`.)
 CMD ["sh", "-c", "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8000"]

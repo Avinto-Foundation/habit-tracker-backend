@@ -3,6 +3,7 @@
 #   docker compose up --build
 #
 # - db:       PostgreSQL 17 (data kept in the "pgdata" volume between restarts)
+# - redis:    Redis 7, for live updates (WebSockets) and the shared cache
 # - backend:  this Django API          -> http://localhost:8000/api/docs/
 # - frontend: the React app            -> http://localhost:5173
 #
@@ -38,6 +39,14 @@ services:
       timeout: 5s
       retries: 10
 
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   backend:
     build: .
     env_file: .env
@@ -45,6 +54,8 @@ services:
       # Inside Docker the database is the "db" service, not localhost.
       DB_HOST: db
       DB_PORT: "5432"
+      # Live updates and the cache go through the "redis" service.
+      REDIS_URL: redis://redis:6379/0
     volumes:
       # Uploaded profile photos, kept between restarts and rebuilds.
       - media:/app/media
@@ -52,6 +63,8 @@ services:
       - "8000:8000"
     depends_on:
       db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   frontend:

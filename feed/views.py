@@ -13,6 +13,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 
 from habits.dates import user_today
+from live import events as live
 from squads.models import Squad
 
 from . import services
@@ -141,6 +142,7 @@ class ReactionView(generics.GenericAPIView):
                 )
         except IntegrityError:  # two taps at the same moment: the other one won
             Reaction.objects.filter(activity=activity, user=request.user).update(emoji=emoji)
+        live.reactions_updated(activity)
         return Response(summary(activity, request.user))
 
     @extend_schema(
@@ -151,7 +153,8 @@ class ReactionView(generics.GenericAPIView):
     )
     def delete(self, request, pk):
         activity = visible_item(request.user, pk)
-        Reaction.objects.filter(activity=activity, user=request.user).delete()
+        if Reaction.objects.filter(activity=activity, user=request.user).delete()[0]:
+            live.reactions_updated(activity)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -256,6 +259,7 @@ class NudgeListCreateView(generics.GenericAPIView):
                 )
         except IntegrityError:  # two taps at the same moment
             refuse("You've already nudged them today.")
+        live.nudge_received(nudge, request)
         return Response(
             NudgeSerializer(nudge, context={"request": request}).data,
             status=status.HTTP_201_CREATED,
