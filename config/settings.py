@@ -142,6 +142,9 @@ REST_FRAMEWORK = {
         "squad_invite": "30/hour",
         # Stops anyone from guessing invite codes (the lookup needs no login).
         "invite_lookup": "60/hour",
+        # Reactions and nudges: friendly, but never spam.
+        "reaction": "120/hour",
+        "nudge": "30/hour",
     },
 }
 
@@ -200,6 +203,8 @@ SPECTACULAR_SETTINGS = {
         "SquadRoleEnum": "squads.serializers.ROLES",
         # friendship_status with "self" (profiles, invite links).
         "RelationStatusEnum": "friends.services.ALL_STATUSES",
+        "ReactionEmojiEnum": "feed.models.Reaction.Emoji",
+        "NudgeMessageEnum": "feed.models.Nudge.Message",
     },
 }
 

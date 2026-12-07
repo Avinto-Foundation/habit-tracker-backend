@@ -9,6 +9,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 
+from feed import services as feed_services
 from habits.models import Habit
 from habits.streaks import shared_habits
 
@@ -44,7 +45,7 @@ def check_owner(squad: Squad, user) -> None:
         raise PermissionDenied("Only the squad owner can do that.")
 
 
-def members_with_habits(squad: Squad) -> list[dict]:
+def members_with_habits(squad: Squad, viewer) -> list[dict]:
     """Every member, oldest first, with the habits they share and their streaks.
 
     One query for the members and two for all their habits and check-ins together,
@@ -63,6 +64,7 @@ def members_with_habits(squad: Squad) -> list[dict]:
     by_owner = defaultdict(list)
     for habit in habits:
         by_owner[habit.owner_id].append(habit)
+    already = feed_services.nudged_today(viewer, [m.user for m in memberships])
 
     return [
         {
@@ -70,13 +72,17 @@ def members_with_habits(squad: Squad) -> list[dict]:
             "role": role_of(squad, m.user),
             "joined_at": m.joined_at,
             "habits": shared_habits(m.user, by_owner[m.user_id]),
+            # Squad mates may always nudge each other (see feed.services.may_nudge).
+            **feed_services.nudge_info(
+                viewer, m.user, by_owner[m.user_id], True, m.user_id in already
+            ),
         }
         for m in memberships
     ]
 
 
 def detail_response(request, squad: Squad, code=status.HTTP_200_OK) -> Response:
-    context = {"request": request, "members": members_with_habits(squad)}
+    context = {"request": request, "members": members_with_habits(squad, request.user)}
     return Response(SquadDetailSerializer(squad, context=context).data, status=code)
 
 

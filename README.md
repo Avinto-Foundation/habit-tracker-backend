@@ -21,11 +21,12 @@ AMPW Capstone Project · 28 Oct 2026 to 4 Jan 2027 · Student: Samikshya Adhikar
 - [x] Squads: private groups of 2–10 friends, invites (accept / decline), members' shared habits and streaks
 - [x] Personal invite links: people who sign up through your link get a friend request from you
 - [x] Activity feed: check-ins and streak milestones from you, your friends and squad mates
+- [x] Reactions on feed items (🔥 👏 💪 ❤️) and nudges to friends / squad mates who haven't finished today
 - [x] Docker: database + API + web app with one command
 
 **Planned**
 - [ ] Invite by email *(Sprint 3)*
-- [ ] Reactions, nudges, notifications, live updates (WebSockets) *(Sprint 3)*
+- [ ] Notifications, live updates (WebSockets) *(Sprint 3)*
 - [ ] Reminders and push notifications *(Sprint 3)*
 - [ ] Challenges with live progress and pledges, premium subscription (Stripe **test mode only**) *(Sprint 4)*
 - [ ] GitHub integration *(Sprint 4)*
@@ -258,6 +259,20 @@ Private groups of 2–10 people. Only members can see a squad (anyone else gets 
 
 Checking in adds an item; undoing the check-in removes it. Only shared (`friends`) habits that aren't archived appear, and notes are never shown. Making a habit private later hides its past activity too.
 
+### Reactions & nudges
+
+| Method | URL | What it does |
+|---|---|---|
+| PUT | `/api/feed/<id>/reaction/` | React with `fire` 🔥, `clap` 👏, `strong` 💪 or `heart` ❤️ (one per person per item; a new emoji replaces yours). Returns the new counts. Max 120/hour |
+| DELETE | `/api/feed/<id>/reaction/` | Remove my reaction |
+| GET | `/api/feed/<id>/reactions/` | Who reacted, with which emoji |
+| POST | `/api/nudges/` | `{"username", "message"}` with `keep_going` / `you_got_this` / `dont_break_streak`. Max 30/hour |
+| GET | `/api/nudges/` | Nudges I received in the last 7 days |
+
+Each feed item has `reactions` (count per emoji) and `my_reaction`. You can't react to your own check-ins, or to items you can't see in your feed.
+
+You can nudge **friends and squad mates** once per person per day (their day, in their time zone), and only while they still have a **shared habit due today that isn't done**. Private habits never count. Profiles and squad members have `can_nudge` and `nudged_today` for the Nudge button.
+
 **Habit privacy:** each habit has `visibility`: `friends` (default: friends **and squad mates** see it and its streak) or `private` (only you). Archived habits and check-in notes are never shown to others. The usernames `search`, `admin`, `me` and `api` are reserved because they're words in URLs.
 
 ## Testing
@@ -283,7 +298,7 @@ habit-tracker-backend/
 ├── friends/           # Friend requests, friendships, search, someone's profile, invite links
 ├── tests/             # pytest tests, one file per area
 ├── squads/            # Squads, members, squad invites
-├── feed/              # Activity feed (reactions, nudges planned)
+├── feed/              # Activity feed, reactions, nudges
 ├── challenges/        # Challenges, pledges, payments (planned, Sprint 4)
 ├── Dockerfile
 ├── docker-compose.yml # database + API + web app

@@ -1,15 +1,18 @@
 """The activity feed: what gets recorded, and who may see it."""
 
-from django.contrib.auth import get_user_model
-from django.db.models import Q, QuerySet
+from collections import defaultdict
 
-from friends.services import friends_of
+from django.contrib.auth import get_user_model
+from django.db.models import Count, Q, QuerySet
+
+from friends.services import are_friends, friends_of
 from habits.dates import local_date, user_today
 from habits.models import CheckIn, Habit
-from habits.streaks import is_weekly, streaks
+from habits.streaks import is_due_today, is_weekly, streaks
 from squads.models import Membership
+from squads.services import are_squad_mates
 
-from .models import MILESTONES, Activity
+from .models import MILESTONES, Activity, Nudge, Reaction
 
 User = get_user_model()
 
@@ -76,3 +79,85 @@ def feed_for(user, squad=None) -> QuerySet:
         | Q(actor__in=friends_of(user).values("pk"))
         | Q(actor__in=squad_mates_of(user).values("pk"))
     )
+
+
+# --- Reactions ------------------------------------------------------------------------
+
+
+def reactions_for(activity_ids, user) -> tuple[dict, dict]:
+    """For a page of feed items: ({id: {emoji: count}}, {id: my emoji}).
+
+    Two queries for the whole page, however many items.
+    """
+    counts = defaultdict(dict)
+    for row in (
+        Reaction.objects.filter(activity_id__in=activity_ids)
+        .values("activity_id", "emoji")
+        .annotate(total=Count("id"))
+    ):
+        counts[row["activity_id"]][row["emoji"]] = row["total"]
+    mine = dict(
+        Reaction.objects.filter(activity_id__in=activity_ids, user=user).values_list(
+            "activity_id", "emoji"
+        )
+    )
+    return counts, mine
+
+
+# --- Nudges -------------------------------------------------------------------------
+
+
+def unfinished_today(owner, habits) -> bool:
+    """Does `owner` still have a habit due today that isn't done (their time zone)?
+
+    `habits` should be their **shared** habits (private ones never count), with
+    `checkins` prefetched, so this runs no queries.
+    """
+    today = user_today(owner)
+    for habit in habits:
+        start = local_date(habit.created_at, owner)
+        if start > today:
+            continue
+        done = {c.date for c in habit.checkins.all() if start <= c.date <= today}
+        if today not in done and is_due_today(habit, done, start, today):
+            return True
+    return False
+
+
+def shared_active_habits(owner) -> QuerySet:
+    """`owner`'s habits that friends and squad mates may see, with check-ins."""
+    return Habit.objects.filter(
+        owner=owner, archived=False, visibility=Habit.Visibility.FRIENDS
+    ).prefetch_related("checkins")
+
+
+def may_nudge(sender, receiver) -> bool:
+    """Only friends and squad mates can nudge each other (never yourself)."""
+    if sender.pk == receiver.pk:
+        return False
+    return are_friends(sender, receiver) or are_squad_mates(sender, receiver)
+
+
+def nudged_today(sender, receivers) -> set[int]:
+    """Ids of `receivers` that `sender` has already nudged today (each one's own day).
+
+    One query for the whole list.
+    """
+    days = {user.pk: user_today(user) for user in receivers}
+    if not days:
+        return set()
+    sent = Nudge.objects.filter(
+        sender=sender, receiver_id__in=days, day__gte=min(days.values())
+    ).values_list("receiver_id", "day")
+    return {receiver_id for receiver_id, day in sent if days.get(receiver_id) == day}
+
+
+def nudge_info(sender, receiver, habits, allowed: bool, already: bool) -> dict:
+    """`{"nudged_today", "can_nudge"}` for the app's Nudge button."""
+    can = (
+        allowed
+        and sender.pk != receiver.pk
+        and not already
+        and unfinished_today(receiver, habits)
+    )
+    return {"nudged_today": already, "can_nudge": can}
