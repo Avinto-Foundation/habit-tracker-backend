@@ -1,16 +1,28 @@
 """
-ASGI config for config project.
+ASGI config: how the server runs the app, for normal requests **and** WebSockets.
 
-It exposes the ASGI callable as a module-level variable named ``application``.
+- `http`: the usual Django app (the REST API, admin, docs).
+- `websocket`: live updates at `/ws/` (see the `live` app).
 
-For more information on this file, see
-https://docs.djangoproject.com/en/5.2/howto/deployment/asgi/
+`manage.py runserver` uses this too (through Daphne), so one command serves both.
 """
 
 import os
 
 from django.core.asgi import get_asgi_application
 
-os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 
-application = get_asgi_application()
+# Set Django up before importing anything that uses models.
+django_asgi_app = get_asgi_application()
+
+from channels.routing import ProtocolTypeRouter  # noqa: E402
+
+from live.routing import websocket_application  # noqa: E402
+
+application = ProtocolTypeRouter(
+    {
+        "http": django_asgi_app,
+        "websocket": websocket_application(),
+    }
+)

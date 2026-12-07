@@ -40,6 +40,8 @@ ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "localhost,127.0.0.1")
 # --- Apps -------------------------------------------------------------------
 
 INSTALLED_APPS = [
+    # First, so `manage.py runserver` serves WebSockets too (ASGI, via Daphne).
+    "daphne",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -51,12 +53,14 @@ INSTALLED_APPS = [
     "rest_framework_simplejwt.token_blacklist",
     "corsheaders",
     "drf_spectacular",
+    "channels",
     # Local
     "accounts",
     "habits",
     "friends",
     "squads",
     "feed",
+    "live",
 ]
 
 MIDDLEWARE = [
@@ -88,6 +92,29 @@ TEMPLATES = [
 ]
 
 WSGI_APPLICATION = "config.wsgi.application"
+ASGI_APPLICATION = "config.asgi.application"
+
+
+# --- Live updates (WebSockets) and cache -------------------------------------
+
+# With REDIS_URL (Docker sets it), live updates and the cache (rate limits, WebSocket
+# tickets) are shared through Redis, so several server processes see the same
+# things. Without it, everything stays in this one process's memory: fine for
+# `manage.py runserver` and for tests.
+REDIS_URL = env("REDIS_URL", "")
+
+if REDIS_URL:
+    CHANNEL_LAYERS = {
+        "default": {
+            "BACKEND": "channels_redis.core.RedisChannelLayer",
+            "CONFIG": {"hosts": [REDIS_URL]},
+        }
+    }
+    CACHES = {
+        "default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": REDIS_URL}
+    }
+else:
+    CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
 
 
 # --- Database (PostgreSQL) --------------------------------------------------
@@ -145,6 +172,8 @@ REST_FRAMEWORK = {
         # Reactions and nudges: friendly, but never spam.
         "reaction": "120/hour",
         "nudge": "30/hour",
+        # Tickets for the live updates WebSocket (one per (re)connection).
+        "ws_ticket": "120/hour",
     },
 }
 
