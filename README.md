@@ -293,10 +293,24 @@ Messages are JSON `{"type": ..., "data": ...}`, sent only after the change is sa
 | `feed.deleted` | `{"id"}` | the same people (a check-in was undone) |
 | `reactions.updated` | `{"id", "reactions"}` | everyone who can see the item |
 | `nudge.received` | a nudge | only the person nudged |
+| `notification.created` | a notification | only the person it's for |
+| `notification.deleted` | `{"id", "read"}` | the same (e.g. a request was cancelled or a reaction removed) |
+| `notifications.read` | `{"ids"}` | the same (so their other tabs update) |
 
 Send `{"type": "ping"}` to check the connection (answer: `{"type": "pong"}`).
 
 `manage.py runserver` serves WebSockets too (through Daphne). Without `REDIS_URL` live updates stay in that one process's memory, which is fine for development; Docker uses Redis. If sending fails, the request still succeeds: people just see the change on their next reload.
+
+### Notifications
+
+| Method | URL | What it does |
+|---|---|---|
+| GET | `/api/notifications/` | My notifications from the last 30 days, newest first, 20 at a time (cursor) |
+| GET | `/api/notifications/unread-count/` | `{"count": n}` for the bell |
+| POST | `/api/notifications/<id>/read/` | Mark one as read |
+| POST | `/api/notifications/read-all/` | Mark all as read |
+
+Types: `friend_request`, `friend_accepted`, `squad_invite`, `reaction`, `nudge`. Each comes with ready-made `text` (e.g. "Aarav Shrestha reacted 🔥 to your check-in: Run") and a `link` (a page of the app, e.g. `/friends`). A notification is linked to what it's about, so it disappears with it: cancelled, declined or accepted requests and invites, removed reactions, undone check-ins. Declines, removals, unfriending and leaving never make a notification. Run `python manage.py delete_old_notifications` once a day (e.g. cron) to delete ones older than 30 days; until then they're just hidden.
 
 **Habit privacy:** each habit has `visibility`: `friends` (default: friends **and squad mates** see it and its streak) or `private` (only you). Archived habits and check-in notes are never shown to others. The usernames `search`, `admin`, `me` and `api` are reserved because they're words in URLs.
 
@@ -325,6 +339,7 @@ habit-tracker-backend/
 ├── squads/            # Squads, members, squad invites
 ├── feed/              # Activity feed, reactions, nudges
 ├── live/              # Live updates: WebSocket tickets, consumer, events
+├── notifications/     # In-app notifications (the bell), sent live too
 ├── challenges/        # Challenges, pledges, payments (planned, Sprint 4)
 ├── Dockerfile
 ├── docker-compose.yml # database + API + web app

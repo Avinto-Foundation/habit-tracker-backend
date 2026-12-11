@@ -14,6 +14,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from feed import services as feed_services
 from habits.models import Habit
 from habits.streaks import shared_habits
+from notifications import services as notifications
 from squads.services import are_squad_mates
 
 from . import invites, services
@@ -207,6 +208,7 @@ class FriendRequestListCreateView(generics.GenericAPIView):
             existing.status = Friendship.Status.ACCEPTED
             existing.accepted_at = timezone.now()
             existing.save(update_fields=["status", "accepted_at"])
+            notifications.friends_now(existing, me, request)
             return Response(FriendshipSerializer(existing, context=context).data)
 
         try:
@@ -215,6 +217,7 @@ class FriendRequestListCreateView(generics.GenericAPIView):
         except IntegrityError:
             # Two taps at the same moment: the first one already made it.
             raise ValidationError({"username": ["You've already sent them a request."]}) from None
+        notifications.friend_request(friendship, request)
         return Response(
             FriendshipSerializer(friendship, context=context).data, status=status.HTTP_201_CREATED
         )
@@ -253,6 +256,7 @@ class FriendRequestAcceptView(generics.GenericAPIView):
         friendship.status = Friendship.Status.ACCEPTED
         friendship.accepted_at = timezone.now()
         friendship.save(update_fields=["status", "accepted_at"])
+        notifications.friends_now(friendship, request.user, request)
         return Response(self.get_serializer(friendship).data)
 
 
@@ -433,7 +437,11 @@ class InviteAcceptView(generics.GenericAPIView):
     def post(self, request, code):
         inviter = _inviter(code)
         _check_not_mine(inviter, request.user)
-        return Response(self.get_serializer(invites.accept(inviter, request.user)).data)
+        were_friends = services.are_friends(inviter, request.user)
+        friendship = invites.accept(inviter, request.user)
+        if not were_friends:
+            notifications.friends_now(friendship, request.user, request)
+        return Response(self.get_serializer(friendship).data)
 
 
 class InviteDeclineView(generics.GenericAPIView):

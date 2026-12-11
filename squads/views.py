@@ -12,6 +12,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from feed import services as feed_services
 from habits.models import Habit
 from habits.streaks import shared_habits
+from notifications import services as notifications
 
 from . import services
 from .models import MAX_MEMBERS, Membership, Squad, SquadInvite
@@ -281,6 +282,7 @@ class SquadInviteCreateView(generics.GenericAPIView):
         except IntegrityError:
             # Two taps at the same moment: the first one already made it.
             raise ValidationError({"username": ["You've already invited them."]}) from None
+        notifications.squad_invite(invite, request)
         return Response(PendingInviteSerializer(invite).data, status=status.HTTP_201_CREATED)
 
 

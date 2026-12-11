@@ -14,6 +14,7 @@ from rest_framework.throttling import ScopedRateThrottle
 
 from habits.dates import user_today
 from live import events as live
+from notifications import services as notifications
 from squads.models import Squad
 
 from . import services
@@ -135,14 +136,17 @@ class ReactionView(generics.GenericAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         emoji = serializer.validated_data["emoji"]
+        created = False
         try:
             with transaction.atomic():
-                Reaction.objects.update_or_create(
+                reaction, created = Reaction.objects.update_or_create(
                     activity=activity, user=request.user, defaults={"emoji": emoji}
                 )
         except IntegrityError:  # two taps at the same moment: the other one won
             Reaction.objects.filter(activity=activity, user=request.user).update(emoji=emoji)
         live.reactions_updated(activity)
+        if created:  # changing the emoji only changes the existing notification's text
+            notifications.reaction(reaction, request)
         return Response(summary(activity, request.user))
 
     @extend_schema(
@@ -260,6 +264,7 @@ class NudgeListCreateView(generics.GenericAPIView):
         except IntegrityError:  # two taps at the same moment
             refuse("You've already nudged them today.")
         live.nudge_received(nudge, request)
+        notifications.nudge(nudge, request)
         return Response(
             NudgeSerializer(nudge, context={"request": request}).data,
             status=status.HTTP_201_CREATED,

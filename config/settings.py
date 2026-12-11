@@ -61,6 +61,7 @@ INSTALLED_APPS = [
     "squads",
     "feed",
     "live",
+    "notifications",
 ]
 
 MIDDLEWARE = [
@@ -234,6 +235,7 @@ SPECTACULAR_SETTINGS = {
         "RelationStatusEnum": "friends.services.ALL_STATUSES",
         "ReactionEmojiEnum": "feed.models.Reaction.Emoji",
         "NudgeMessageEnum": "feed.models.Nudge.Message",
+        "NotificationTypeEnum": "notifications.models.Notification.Kind",
     },
 }
 

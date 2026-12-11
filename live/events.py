@@ -13,7 +13,8 @@ Who receives what follows the same privacy rules as the feed:
 - a check-in on a shared (friends), not archived habit: the person, their
   friends and their squad mates (everyone who has it in their feed);
 - reaction counts: the same people (everyone who can see the item);
-- a nudge: only the person nudged.
+- a nudge: only the person nudged;
+- notifications: only the person they're for.
 """
 
 import logging
@@ -34,6 +35,9 @@ FEED_CREATED = "feed.created"
 FEED_DELETED = "feed.deleted"
 REACTIONS_UPDATED = "reactions.updated"
 NUDGE_RECEIVED = "nudge.received"
+NOTIFICATION_CREATED = "notification.created"
+NOTIFICATION_DELETED = "notification.deleted"
+NOTIFICATIONS_READ = "notifications.read"
 
 
 def group_name(user_id: int) -> str:
@@ -129,3 +133,28 @@ def nudge_received(nudge, request=None) -> None:
         return [nudge.receiver_id], NUDGE_RECEIVED, data
 
     _after_commit(make)
+
+
+def notification_created(notification, request=None) -> None:
+    """A new notification, to the person it's for (as `GET /api/notifications/` shows it)."""
+    from notifications.serializers import NotificationSerializer
+
+    def make():
+        data = NotificationSerializer(notification, context={"request": request}).data
+        return [notification.recipient_id], NOTIFICATION_CREATED, data
+
+    _after_commit(make)
+
+
+def notification_deleted(notification_id: int, recipient_id: int, read: bool) -> None:
+    """A notification went away (e.g. the request was cancelled or the reaction
+    removed). `read` tells the app whether to lower its unread count."""
+    _after_commit(
+        lambda: ([recipient_id], NOTIFICATION_DELETED, {"id": notification_id, "read": read})
+    )
+
+
+def notifications_read(recipient_id: int, ids: list[int]) -> None:
+    """Notifications were marked read (so the person's other tabs update too)."""
+    if ids:
+        _after_commit(lambda: ([recipient_id], NOTIFICATIONS_READ, {"ids": sorted(ids)}))

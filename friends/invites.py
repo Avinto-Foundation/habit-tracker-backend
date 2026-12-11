@@ -49,9 +49,13 @@ def request_from_link(code: str | None, new_user) -> Friendship | None:
         return None
     try:
         with transaction.atomic():
-            return Friendship.objects.create(from_user=inviter, to_user=new_user)
+            friendship = Friendship.objects.create(from_user=inviter, to_user=new_user)
     except IntegrityError:  # they're already connected somehow: nothing to add
         return None
+    from notifications import services as notifications  # (avoids an import loop)
+
+    notifications.friend_request(friendship)
+    return friendship
 
 
 def accept(inviter, me) -> Friendship:
