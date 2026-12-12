@@ -67,6 +67,25 @@ services:
       redis:
         condition: service_healthy
 
+  # Sends the daily reminder emails: runs `send_reminders` every 15 minutes.
+  # (After deployment a cron job does the same.) Emails are printed in this
+  # service's log unless EMAIL_BACKEND in .env is set to SMTP.
+  scheduler:
+    build: .
+    env_file: .env
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      REDIS_URL: redis://redis:6379/0
+    command: sh -c "while true; do python manage.py send_reminders; sleep 900; done"
+    depends_on:
+      db:
+        condition: service_healthy
+      # The backend applies the database migrations when it starts.
+      backend:
+        condition: service_started
+    restart: unless-stopped
+
   frontend:
     build: ../habit-tracker-frontend
     env_file:

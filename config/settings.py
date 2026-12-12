@@ -62,6 +62,7 @@ INSTALLED_APPS = [
     "feed",
     "live",
     "notifications",
+    "reminders",
 ]
 
 MIDDLEWARE = [
@@ -170,6 +171,10 @@ REST_FRAMEWORK = {
         "squad_invite": "30/hour",
         # Stops anyone from guessing invite codes (the lookup needs no login).
         "invite_lookup": "60/hour",
+        # Inviting by email: never a way to spam people.
+        "invite_email": "10/hour",
+        # The unsubscribe link needs no login.
+        "unsubscribe": "30/hour",
         # Reactions and nudges: friendly, but never spam.
         "reaction": "120/hour",
         "nudge": "30/hour",

@@ -1,0 +1,17 @@
+{% autoescape off %}Hi {{ name }},
+
+You still have {{ habits|length }} habit{{ habits|length|pluralize }} to do today:
+{% for habit in habits %}
+- {{ habit.icon }} {{ habit.name }}{% endfor %}
+
+There's still time. Tick {{ habits|length|pluralize:"it,them" }} off here:
+{{ app_url }}
+
+Keep going!
+The {{ app_name }} team
+
+---
+You get this because reminders are on.
+Turn them off: {{ unsubscribe_url }}
+Change the time: {{ settings_url }}
+{% endautoescape %}

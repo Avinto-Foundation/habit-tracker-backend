@@ -121,6 +121,7 @@ docker compose exec backend python manage.py createsuperuser
 | React app | http://localhost:5173 |
 | API + Swagger | http://localhost:8000/api/docs/ |
 | PostgreSQL (Docker) | `localhost:5433` (5433, so it doesn't clash with a local PostgreSQL on 5432) |
+| Reminder emails | the `scheduler` service runs `send_reminders` every 15 minutes (emails appear in `docker compose logs -f scheduler` unless SMTP is set in `.env`) |
 | Redis (Docker) | inside Docker only, for live updates and the cache |
 
 | Task | Command |
@@ -230,6 +231,7 @@ Bring friends who aren't on HabitSquad yet. Nobody becomes friends without sayin
 |---|---|---|
 | GET | `/api/invite-link/` | Your personal link (`code` + `url`), made the first time |
 | POST | `/api/invite-link/reset/` | Make a new link; the old one stops working |
+| POST | `/api/invite-link/email/` | Email your link to someone (`{"email"}`). Same answer whether or not they have an account; not your own email. Max 10 per hour |
 | GET | `/api/invites/<code>/` | **No login needed:** whose link it is (their card). Logged in, also how you relate (`self`, `none`, `request_sent`, `request_received`, `friends`). Max 60 per hour |
 | POST | `/api/invites/<code>/accept/` | Become friends with the inviter (any pending request between you turns into the friendship) |
 | POST | `/api/invites/<code>/decline/` | Say no: removes their pending request to you (silent; never unfriends) |
@@ -314,6 +316,17 @@ Types: `friend_request`, `friend_accepted`, `squad_invite`, `reaction`, `nudge`.
 
 **Habit privacy:** each habit has `visibility`: `friends` (default: friends **and squad mates** see it and its streak) or `private` (only you). Archived habits and check-in notes are never shown to others. The usernames `search`, `admin`, `me` and `api` are reserved because they're words in URLs.
 
+### Reminders
+
+| Method | URL | What it does |
+|---|---|---|
+| GET / PATCH | `/api/auth/me/reminders/` | My daily reminder email: `{"enabled", "time"}` (`"HH:MM"` in my time zone, on the hour or :15/:30/:45). New accounts: on, at `20:00` |
+| POST | `/api/reminders/unsubscribe/<token>/` | **No login needed:** the link in every reminder email turns reminders off. Max 30 per hour |
+
+At the chosen time, if you still have habits due today that aren't done (private ones too, since it's your own email), you get **one** email listing them. Nothing is sent when everything is done or nothing is due, and at most one a day. It may go out up to an hour late if a run was missed.
+
+`python manage.py send_reminders` sends whatever is due **now**. Run it every 15 minutes: Docker's `scheduler` service does this; after deployment use cron (`*/15 * * * *`). Emails are printed in the terminal unless `EMAIL_BACKEND` is set to SMTP in `.env` (any email service works, e.g. a Gmail App Password).
+
 ## Testing
 
 Every API endpoint has pytest tests (project guideline).
@@ -340,6 +353,7 @@ habit-tracker-backend/
 ├── feed/              # Activity feed, reactions, nudges
 ├── live/              # Live updates: WebSocket tickets, consumer, events
 ├── notifications/     # In-app notifications (the bell), sent live too
+├── reminders/         # Daily reminder emails, their settings, unsubscribe links
 ├── challenges/        # Challenges, pledges, payments (planned, Sprint 4)
 ├── Dockerfile
 ├── docker-compose.yml # database + API + web app

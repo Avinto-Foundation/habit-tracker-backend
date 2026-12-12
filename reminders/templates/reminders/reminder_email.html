@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <body style="margin:0;padding:24px;background:#f9fafb;font-family:Arial,sans-serif;color:#111827;">
+    <div style="max-width:480px;margin:0 auto;padding:24px;background:#ffffff;border:1px solid #d1d5db;border-radius:12px;">
+      <p style="margin:0 0 16px;font-size:16px;">Hi {{ name }},</p>
+      <p style="margin:0 0 12px;font-size:16px;">
+        You still have <strong>{{ habits|length }} habit{{ habits|length|pluralize }}</strong> to do today:
+      </p>
+      <ul style="margin:0 0 20px;padding-left:20px;font-size:16px;line-height:1.6;">
+        {% for habit in habits %}<li>{{ habit.icon }} {{ habit.name }}</li>{% endfor %}
+      </ul>
+      <p style="margin:0 0 24px;">
+        <a href="{{ app_url }}" style="display:inline-block;padding:12px 20px;background:#0f766e;color:#ffffff;text-decoration:none;font-weight:bold;border-radius:8px;">Open {{ app_name }}</a>
+      </p>
+      <p style="margin:0;font-size:16px;">Keep going!<br>The {{ app_name }} team</p>
+    </div>
+    <p style="max-width:480px;margin:16px auto 0;font-size:13px;color:#4b5563;text-align:center;">
+      You get this because reminders are on.
+      <a href="{{ unsubscribe_url }}" style="color:#0f766e;">Turn them off</a> ·
+      <a href="{{ settings_url }}" style="color:#0f766e;">Change the time</a>
+    </p>
+  </body>
+</html>

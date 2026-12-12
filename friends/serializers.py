@@ -194,6 +194,19 @@ class InviteLinkSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class InviteByEmailSerializer(serializers.Serializer):
+    email = serializers.EmailField(help_text="Who to invite.")
+
+    def validate_email(self, value):
+        if value.strip().lower() == self.context["request"].user.email.lower():
+            raise serializers.ValidationError("That's your own email.")
+        return value.strip()
+
+
+class SentSerializer(serializers.Serializer):
+    detail = serializers.CharField()
+
+
 class InviteSerializer(serializers.Serializer):
     """Read-only: what an invite link shows (GET /api/invites/<code>/)."""
 
