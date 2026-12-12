@@ -1,3 +1,5 @@
+import logging
+
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.db.models import Case, IntegerField, Q, Value, When
@@ -17,19 +19,22 @@ from habits.streaks import shared_habits
 from notifications import services as notifications
 from squads.services import are_squad_mates
 
-from . import invites, services
+from . import emails, invites, services
 from .models import Friendship
 from .serializers import (
     FriendshipSerializer,
+    InviteByEmailSerializer,
     InviteLinkSerializer,
     InviteSerializer,
     ProfileSerializer,
     RequestListSerializer,
     SearchResultSerializer,
     SendRequestSerializer,
+    SentSerializer,
 )
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 SEARCH_LIMIT = 20
 NOT_FOUND = OpenApiResponse(description="No such request or friendship of yours.")
@@ -362,6 +367,44 @@ class InviteLinkView(generics.GenericAPIView):
     )
     def get(self, request):
         return Response(self.get_serializer(invites.link_for(request.user)).data)
+
+
+class InviteByEmailView(generics.GenericAPIView):
+    """POST /api/invite-link/email/: email my invite link to someone."""
+
+    serializer_class = InviteByEmailSerializer
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "invite_email"
+
+    @extend_schema(
+        summary="Invite someone by email",
+        description=(
+            "Emails your personal invite link, with your name. The answer is the same whether "
+            "or not the address already has an account (so it can't be used to find out who "
+            "is on HabitSquad); people who have one can accept from the link too. Not your "
+            "own email. Max 10 per hour."
+        ),
+        tags=["invites"],
+        examples=[OpenApiExample("Invite", value={"email": "nisha@example.com"}, request_only=True)],
+        responses={
+            200: SentSerializer,
+            400: OpenApiResponse(description='e.g. {"email": ["That\'s your own email."]}'),
+            503: OpenApiResponse(description="The email couldn't be sent; try again later."),
+        },
+    )
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data["email"]
+        try:
+            emails.send_invite(request.user, email)
+        except Exception:
+            logger.exception("Couldn't send an invite email")
+            return Response(
+                {"detail": "We couldn't send the email. Please try again later."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        return Response({"detail": f"Invite sent to {email}."})
 
 
 class InviteLinkResetView(generics.GenericAPIView):
