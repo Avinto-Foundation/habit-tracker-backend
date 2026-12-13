@@ -63,6 +63,7 @@ INSTALLED_APPS = [
     "live",
     "notifications",
     "reminders",
+    "push",
 ]
 
 MIDDLEWARE = [
@@ -175,6 +176,8 @@ REST_FRAMEWORK = {
         "invite_email": "10/hour",
         # The unsubscribe link needs no login.
         "unsubscribe": "30/hour",
+        # Turning push on for a device.
+        "push_subscribe": "30/hour",
         # Reactions and nudges: friendly, but never spam.
         "reaction": "120/hour",
         "nudge": "30/hour",
@@ -217,6 +220,16 @@ EMAIL_USE_TLS = env("EMAIL_USE_TLS", "True").lower() == "true"
 EMAIL_HOST_USER = env("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", "")
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "HabitSquad <no-reply@habitsquad.local>")
+
+
+# --- Push notifications (Web Push) --------------------------------------------
+# Make a key pair with `python manage.py generate_vapid_keys`. Without keys push
+# is simply off. The subject tells push services who to contact (an email or URL).
+VAPID_PUBLIC_KEY = env("VAPID_PUBLIC_KEY", "")
+VAPID_PRIVATE_KEY = env("VAPID_PRIVATE_KEY", "")
+VAPID_SUBJECT = env("VAPID_SUBJECT", "mailto:admin@habitsquad.local")
+# Send pushes in a background thread so requests never wait for a push service.
+PUSH_IN_BACKGROUND = True
 
 
 # --- Google sign-in ---------------------------------------------------------

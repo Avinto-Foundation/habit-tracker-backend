@@ -11,6 +11,11 @@ def in_memory_services(settings):
     updates layer stay in memory (and start empty for every test)."""
     settings.CACHES = IN_MEMORY_CACHE
     settings.CHANNEL_LAYERS = IN_MEMORY_LAYER
+    # Never send real pushes from tests (even if .env has VAPID keys); tests that
+    # need push set their own keys and mock the sending.
+    settings.VAPID_PUBLIC_KEY = ""
+    settings.VAPID_PRIVATE_KEY = ""
+    settings.PUSH_IN_BACKGROUND = False
 
 
 @pytest.fixture(autouse=True)
