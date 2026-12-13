@@ -27,9 +27,10 @@ AMPW Capstone Project · 28 Oct 2026 to 4 Jan 2027 · Student: Samikshya Adhikar
 - [x] In-app notifications (friend requests, squad invites, reactions, nudges)
 - [x] Daily reminder emails and inviting friends by email
 - [x] Browser push notifications (Web Push) for notifications and reminders
+- [x] Squad challenges with a live leaderboard and results
 
 **Planned**
-- [ ] Challenges with live progress and pledges, premium subscription (Stripe **test mode only**) *(Sprint 4)*
+- [ ] Pledges on challenges and a premium subscription (Stripe / eSewa **test mode only**) *(Sprint 4)*
 - [ ] GitHub integration *(Sprint 4)*
 - [ ] Admin panel, roles & permissions, deployment *(Sprint 4)*
 
@@ -121,7 +122,7 @@ docker compose exec backend python manage.py createsuperuser
 | React app | http://localhost:5173 |
 | API + Swagger | http://localhost:8000/api/docs/ |
 | PostgreSQL (Docker) | `localhost:5433` (5433, so it doesn't clash with a local PostgreSQL on 5432) |
-| Reminder emails | the `scheduler` service runs `send_reminders` every 15 minutes (emails appear in `docker compose logs -f scheduler` unless SMTP is set in `.env`) |
+| Reminders & challenge results | the `scheduler` service runs `send_reminders` and `finish_challenges` every 15 minutes (emails appear in `docker compose logs -f scheduler` unless SMTP is set in `.env`) |
 | Redis (Docker) | inside Docker only, for live updates and the cache |
 
 | Task | Command |
@@ -300,6 +301,7 @@ Messages are JSON `{"type": ..., "data": ...}`, sent only after the change is sa
 | `notification.created` | a notification | only the person it's for |
 | `notification.deleted` | `{"id", "read"}` | the same (e.g. a request was cancelled or a reaction removed) |
 | `notifications.read` | `{"ids"}` | the same (so their other tabs update) |
+| `challenge.progress` | `{"challenge", "username", "progress"}` | the challenge's squad members (someone's days done changed) |
 
 Send `{"type": "ping"}` to check the connection (answer: `{"type": "pong"}`).
 
@@ -314,7 +316,23 @@ Send `{"type": "ping"}` to check the connection (answer: `{"type": "pong"}`).
 | POST | `/api/notifications/<id>/read/` | Mark one as read |
 | POST | `/api/notifications/read-all/` | Mark all as read |
 
-Types: `friend_request`, `friend_accepted`, `squad_invite`, `reaction`, `nudge`. Each comes with ready-made `text` (e.g. "Aarav Shrestha reacted 🔥 to your check-in: Run") and a `link` (a page of the app, e.g. `/friends`). A notification is linked to what it's about, so it disappears with it: cancelled, declined or accepted requests and invites, removed reactions, undone check-ins. Declines, removals, unfriending and leaving never make a notification. Run `python manage.py delete_old_notifications` once a day (e.g. cron) to delete ones older than 30 days; until then they're just hidden.
+Types: `friend_request`, `friend_accepted`, `squad_invite`, `reaction`, `nudge`, `challenge_created`, `challenge_ended`. `actor` is `null` when the notification comes from the app itself (a challenge result). Each comes with ready-made `text` (e.g. "Aarav Shrestha reacted 🔥 to your check-in: Run") and a `link` (a page of the app, e.g. `/friends`). A notification is linked to what it's about, so it disappears with it: cancelled, declined or accepted requests and invites, removed reactions, undone check-ins. Declines, removals, unfriending and leaving never make a notification. Run `python manage.py delete_old_notifications` once a day (e.g. cron) to delete ones older than 30 days; until then they're just hidden.
+
+### Challenges
+
+| Method | URL | What it does |
+|---|---|---|
+| GET | `/api/squads/<id>/challenges/` | A squad's challenges, newest start first, with `status` and `me` (my place) |
+| POST | `/api/squads/<id>/challenges/` | Start one: `{"name", "start_date", "days", "goal_days"?, "habit"?}`. Any member; the others get a notification. Max 5 going at once per squad, 20 new per hour |
+| GET | `/api/challenges/<id>/` | One challenge with its leaderboard and `can_join` / `can_leave` / `can_cancel` |
+| DELETE | `/api/challenges/<id>/` | Cancel it (whoever started it, before the start) |
+| POST | `/api/challenges/<id>/join/` | Join with one of my habits: `{"habit": id}` (until the end of the start day) |
+| POST | `/api/challenges/<id>/leave/` | Leave (before the start) |
+| GET | `/api/challenges/mine/` | My challenges going on (first) or coming up, for the Today page |
+
+A challenge is a goal over fixed dates in a squad: it starts today or up to 30 days ahead, lasts 3–60 days, and the goal is a number of those days (default: all). Each person joins with **one of their own habits**; their progress is the number of challenge days with a check-in on it. Dates are each person's own days (their time zone), so `status` (`upcoming` / `active` / `finished`) is for whoever is looking. On the leaderboard a **private** habit's name is hidden from others. Leaving or being removed from the squad drops you from its challenges that haven't started.
+
+**Results:** `python manage.py finish_challenges` (every 15 minutes, like reminders) decides each person's result once the day **after** the last day is over for them (the last day can still be ticked off then, like any "yesterday"): `completed` if they reached the goal, with the days done. Results are then fixed, and each person gets a `challenge_ended` notification (and push). Only members of the squad can see its challenges (404 for anyone else).
 
 **Habit privacy:** each habit has `visibility`: `friends` (default: friends **and squad mates** see it and its streak) or `private` (only you). Archived habits and check-in notes are never shown to others. The usernames `search`, `admin`, `me` and `api` are reserved because they're words in URLs.
 
@@ -369,7 +387,7 @@ habit-tracker-backend/
 ├── notifications/     # In-app notifications (the bell), sent live too
 ├── reminders/         # Daily reminder emails, their settings, unsubscribe links
 ├── push/              # Browser push notifications: devices, sending, VAPID keys
-├── challenges/        # Challenges, pledges, payments (planned, Sprint 4)
+├── challenges/        # Squad challenges, leaderboard, results (pledges planned, Sprint 4)
 ├── Dockerfile
 ├── docker-compose.yml # database + API + web app
 ├── manage.py

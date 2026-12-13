@@ -9,7 +9,7 @@ KIND = Notification.Kind
 
 def text_for(notification: Notification) -> str:
     """The sentence the app shows, e.g. "Aarav reacted 🔥 to your check-in: Run"."""
-    name = notification.actor.full_name
+    name = notification.actor.full_name if notification.actor else "HabitSquad"
     kind = notification.kind
     if kind == KIND.FRIEND_REQUEST:
         return f"{name} sent you a friend request."
@@ -25,6 +25,18 @@ def text_for(notification: Notification) -> str:
         )
     if kind == KIND.NUDGE:
         return f"{name} nudged you: “{notification.nudge.get_message_display()}”"
+    if kind == KIND.CHALLENGE_CREATED:
+        challenge = notification.challenge
+        return f"{name} started a challenge in {challenge.squad.name}: {challenge.name}"
+    if kind == KIND.CHALLENGE_ENDED:
+        entry = notification.participant
+        challenge = entry.challenge
+        if entry.completed:
+            return f"You completed “{challenge.name}”: {entry.days_done} of {challenge.days} days 🎉"
+        return (
+            f"“{challenge.name}” has ended: you did {entry.days_done} of the "
+            f"{challenge.goal_days} days you aimed for."
+        )
     return name
 
 
@@ -39,6 +51,10 @@ def link_for(notification: Notification) -> str:
         return "/squads"
     if kind == KIND.REACTION:
         return "/feed"
+    if kind == KIND.CHALLENGE_CREATED:
+        return f"/challenges/{notification.challenge_id}"
+    if kind == KIND.CHALLENGE_ENDED:
+        return f"/challenges/{notification.participant.challenge_id}"
     return "/"  # a nudge: the Today page
 
 
@@ -46,7 +62,9 @@ class NotificationSerializer(serializers.ModelSerializer):
     """One notification: who, what (as a type and as text), where to go, read or not."""
 
     type = serializers.ChoiceField(source="kind", choices=KIND.choices, read_only=True)
-    actor = UserCardSerializer(read_only=True)
+    actor = UserCardSerializer(
+        read_only=True, allow_null=True, help_text="Null when it comes from the app itself."
+    )
     text = serializers.SerializerMethodField()
     link = serializers.SerializerMethodField()
     read = serializers.BooleanField(read_only=True)
@@ -74,4 +92,6 @@ RELATED = [
     "squad_invite__squad",
     "reaction__activity__habit",
     "nudge",
+    "challenge__squad",
+    "participant__challenge",
 ]

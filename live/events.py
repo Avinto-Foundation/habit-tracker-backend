@@ -14,7 +14,8 @@ Who receives what follows the same privacy rules as the feed:
   friends and their squad mates (everyone who has it in their feed);
 - reaction counts: the same people (everyone who can see the item);
 - a nudge: only the person nudged;
-- notifications: only the person they're for.
+- notifications: only the person they're for;
+- challenge progress: the challenge's squad members (and the person, if they left).
 """
 
 import logging
@@ -38,6 +39,7 @@ NUDGE_RECEIVED = "nudge.received"
 NOTIFICATION_CREATED = "notification.created"
 NOTIFICATION_DELETED = "notification.deleted"
 NOTIFICATIONS_READ = "notifications.read"
+CHALLENGE_PROGRESS = "challenge.progress"
 
 
 def group_name(user_id: int) -> str:
@@ -158,3 +160,19 @@ def notifications_read(recipient_id: int, ids: list[int]) -> None:
     """Notifications were marked read (so the person's other tabs update too)."""
     if ids:
         _after_commit(lambda: ([recipient_id], NOTIFICATIONS_READ, {"ids": sorted(ids)}))
+
+
+def challenge_progress(participant) -> None:
+    """Someone's days done in a challenge changed (a check-in or an undo): the new
+    number, worked out when sent, to the squad's members."""
+    from challenges.services import days_done, squad_member_ids
+
+    def make():
+        data = {
+            "challenge": participant.challenge_id,
+            "username": participant.user.username,
+            "progress": days_done(participant),
+        }
+        return squad_member_ids(participant.challenge) | {participant.user_id}, CHALLENGE_PROGRESS, data
+
+    _after_commit(make)

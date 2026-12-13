@@ -77,7 +77,7 @@ services:
       DB_HOST: db
       DB_PORT: "5432"
       REDIS_URL: redis://redis:6379/0
-    command: sh -c "while true; do python manage.py send_reminders; sleep 900; done"
+    command: sh -c "while true; do python manage.py send_reminders; python manage.py finish_challenges; sleep 900; done"
     depends_on:
       db:
         condition: service_healthy

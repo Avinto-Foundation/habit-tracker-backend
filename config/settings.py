@@ -64,6 +64,7 @@ INSTALLED_APPS = [
     "notifications",
     "reminders",
     "push",
+    "challenges",
 ]
 
 MIDDLEWARE = [
@@ -178,6 +179,8 @@ REST_FRAMEWORK = {
         "unsubscribe": "30/hour",
         # Turning push on for a device.
         "push_subscribe": "30/hour",
+        # Starting challenges.
+        "challenge_create": "20/hour",
         # Reactions and nudges: friendly, but never spam.
         "reaction": "120/hour",
         "nudge": "30/hour",
@@ -254,6 +257,7 @@ SPECTACULAR_SETTINGS = {
         "ReactionEmojiEnum": "feed.models.Reaction.Emoji",
         "NudgeMessageEnum": "feed.models.Nudge.Message",
         "NotificationTypeEnum": "notifications.models.Notification.Kind",
+        "ChallengeStatusEnum": "challenges.serializers.STATUSES",
     },
 }
 

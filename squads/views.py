@@ -9,6 +9,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 
+from challenges.services import drop_upcoming
 from feed import services as feed_services
 from habits.models import Habit
 from habits.streaks import shared_habits
@@ -238,6 +239,7 @@ class SquadMemberRemoveView(generics.GenericAPIView):
         if membership.user_id == request.user.pk:
             raise ValidationError({"detail": "To leave the squad, use Leave instead."})
         membership.delete()
+        drop_upcoming(squad, membership.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

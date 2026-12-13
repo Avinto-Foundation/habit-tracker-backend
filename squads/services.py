@@ -34,8 +34,11 @@ def leave(squad: Squad, user) -> Squad | None:
     If nobody is left, the squad (and its pending invites) is deleted.
     Returns the squad, or None when it was deleted.
     """
+    from challenges.services import drop_upcoming
+
     squad = Squad.objects.select_for_update().get(pk=squad.pk)  # one change at a time
     squad.memberships.filter(user=user).delete()
+    drop_upcoming(squad, user)
 
     next_in_line = squad.memberships.select_related("user").order_by("joined_at", "id").first()
     if next_in_line is None:
