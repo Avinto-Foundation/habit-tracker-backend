@@ -12,6 +12,7 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
+from challenges.services import progress_changed
 from feed.services import record_checkin
 from live import events as live
 
@@ -257,6 +258,8 @@ class CheckInListCreateView(HabitCheckInsMixin, generics.GenericAPIView):
             if serializer.was_created:
                 # Friends and squad mates see it in their feed (and live, if it's open).
                 live.feed_created(record_checkin(checkin), request)
+                # Squads see the challenge leaderboard move (if it counts for one).
+                progress_changed(checkin.habit_id, checkin.date)
         code = status.HTTP_201_CREATED if serializer.was_created else status.HTTP_200_OK
         return Response(serializer.data, status=code)
 
@@ -292,5 +295,7 @@ class CheckInDetailView(HabitCheckInsMixin, generics.GenericAPIView):
         activity = getattr(checkin, "activity", None)
         if activity is not None:
             live.feed_deleted(activity)
+        habit_id, day = checkin.habit_id, checkin.date
         checkin.delete()
+        progress_changed(habit_id, day)
         return Response(status=status.HTTP_204_NO_CONTENT)

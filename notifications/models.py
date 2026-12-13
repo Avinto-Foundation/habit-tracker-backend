@@ -30,6 +30,8 @@ class Notification(models.Model):
         SQUAD_INVITE = "squad_invite", "Squad invite"
         REACTION = "reaction", "Reaction"
         NUDGE = "nudge", "Nudge"
+        CHALLENGE_CREATED = "challenge_created", "New challenge in my squad"
+        CHALLENGE_ENDED = "challenge_ended", "My challenge result"
 
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications"
@@ -37,8 +39,10 @@ class Notification(models.Model):
     actor = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
+        null=True,
+        blank=True,
         related_name="+",
-        help_text="Who did it.",
+        help_text="Who did it. Empty when it comes from the app itself (a challenge result).",
     )
     kind = models.CharField(max_length=20, choices=Kind.choices)
     # What it's about (one of these, depending on the kind).
@@ -53,6 +57,12 @@ class Notification(models.Model):
     )
     nudge = models.ForeignKey(
         "feed.Nudge", on_delete=models.CASCADE, null=True, blank=True, related_name="+"
+    )
+    challenge = models.ForeignKey(
+        "challenges.Challenge", on_delete=models.CASCADE, null=True, blank=True, related_name="+"
+    )
+    participant = models.ForeignKey(
+        "challenges.Participant", on_delete=models.CASCADE, null=True, blank=True, related_name="+"
     )
     read_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=now)

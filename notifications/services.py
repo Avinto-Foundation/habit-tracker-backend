@@ -6,7 +6,7 @@ Never for things that would hurt or spam: declined requests or invites, being
 removed from a squad, unfriending, someone leaving.
 """
 
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 
 from live import events as live
 from push import services as push
@@ -17,8 +17,9 @@ KIND = Notification.Kind
 
 
 def notify(recipient, actor, kind, request=None, **about) -> Notification | None:
-    """Make a notification for `recipient` and push it live. Never to yourself."""
-    if recipient.pk == actor.pk:
+    """Make a notification for `recipient` and push it live. Never to yourself.
+    `actor` is None when it comes from the app itself."""
+    if actor is not None and recipient.pk == actor.pk:
         return None
     notification = Notification.objects.create(
         recipient=recipient, actor=actor, kind=kind, **about
@@ -43,9 +44,12 @@ def _push(notification: Notification) -> None:
 
 
 def visible_to(user) -> QuerySet:
-    """`user`'s notifications that the app shows: the last 30 days, from active people."""
+    """`user`'s notifications that the app shows: the last 30 days, from active people
+    (or from the app itself)."""
     return Notification.objects.filter(
-        recipient=user, created_at__gte=oldest_kept(), actor__is_active=True
+        Q(actor__isnull=True) | Q(actor__is_active=True),
+        recipient=user,
+        created_at__gte=oldest_kept(),
     )
 
 
@@ -80,3 +84,13 @@ def reaction(reaction, request=None):
 
 def nudge(nudge, request=None):
     return notify(nudge.receiver, nudge.sender, KIND.NUDGE, request, nudge=nudge)
+
+
+def challenge_created(challenge, member, request=None):
+    """Someone started a challenge in my squad (goes away if it's cancelled)."""
+    return notify(member, challenge.created_by, KIND.CHALLENGE_CREATED, request, challenge=challenge)
+
+
+def challenge_ended(participant):
+    """My result in a challenge I joined (from the app, not a person)."""
+    return notify(participant.user, None, KIND.CHALLENGE_ENDED, participant=participant)
