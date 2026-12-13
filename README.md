@@ -24,11 +24,11 @@ AMPW Capstone Project · 28 Oct 2026 to 4 Jan 2027 · Student: Samikshya Adhikar
 - [x] Reactions on feed items (🔥 👏 💪 ❤️) and nudges to friends / squad mates who haven't finished today
 - [x] Live updates over WebSockets: new check-ins, reactions and nudges appear without reloading
 - [x] Docker: database + API + web app with one command
+- [x] In-app notifications (friend requests, squad invites, reactions, nudges)
+- [x] Daily reminder emails and inviting friends by email
+- [x] Browser push notifications (Web Push) for notifications and reminders
 
 **Planned**
-- [ ] Invite by email *(Sprint 3)*
-- [ ] Notifications *(Sprint 3)*
-- [ ] Reminders and push notifications *(Sprint 3)*
 - [ ] Challenges with live progress and pledges, premium subscription (Stripe **test mode only**) *(Sprint 4)*
 - [ ] GitHub integration *(Sprint 4)*
 - [ ] Admin panel, roles & permissions, deployment *(Sprint 4)*
@@ -159,8 +159,10 @@ Create a `.env` file in the project root. Never commit `.env`; only commit `.env
 | `EMAIL_BACKEND` | *(optional)* How emails are sent. Default prints them in the runserver terminal | `django.core.mail.backends.smtp.EmailBackend` |
 | `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` | *(optional)* SMTP login, e.g. a Gmail address + App Password | `you@gmail.com` |
 | `DEFAULT_FROM_EMAIL` | *(optional)* Sender shown on emails | `HabitSquad <you@gmail.com>` |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | *(optional)* Keys for push notifications, from `python manage.py generate_vapid_keys`. Empty = push off | `BHQx…` / `Wpn2…` |
+| `VAPID_SUBJECT` | *(optional)* Contact for push services (`mailto:` or a URL) | `mailto:you@example.com` |
 
-More variables (Stripe, push notifications, GitHub) will be added in later sprints.
+More variables (Stripe, GitHub) will be added in later sprints.
 
 **Emails in development:** by default nothing is really sent; emails (like password reset links) are printed in the terminal where `python manage.py runserver` is running. See `.env.example` to send real emails with Gmail.
 
@@ -327,6 +329,18 @@ At the chosen time, if you still have habits due today that aren't done (private
 
 `python manage.py send_reminders` sends whatever is due **now**. Run it every 15 minutes: Docker's `scheduler` service does this; after deployment use cron (`*/15 * * * *`). Emails are printed in the terminal unless `EMAIL_BACKEND` is set to SMTP in `.env` (any email service works, e.g. a Gmail App Password).
 
+### Push notifications
+
+| Method | URL | What it does |
+|---|---|---|
+| GET | `/api/push/public-key/` | `{"enabled", "public_key"}`: whether push is on, and the key for the browser's `pushManager.subscribe()` |
+| POST | `/api/push/subscriptions/` | Turn push on for this device: send the browser's `subscription.toJSON()`. Saving again updates it; a browser belongs to whoever turned push on last. Max 30 per hour |
+| DELETE | `/api/push/subscriptions/` | Turn push off for this device: `{"endpoint": …}` (only your own) |
+
+Every new notification is pushed to all your devices (same text and link as in the app), after it's saved and on a background thread, so requests never wait. The daily reminder is pushed too, after its email. Devices the push service no longer knows (404/410) are deleted; any other failure is logged and changes nothing.
+
+**Setup:** run `python manage.py generate_vapid_keys`, copy the two lines into `.env` and restart. Without keys push is off (`enabled: false`, saving a device gives 503) and everything else works. Make the keys once and keep them: new keys mean every device has to turn push on again.
+
 ## Testing
 
 Every API endpoint has pytest tests (project guideline).
@@ -354,6 +368,7 @@ habit-tracker-backend/
 ├── live/              # Live updates: WebSocket tickets, consumer, events
 ├── notifications/     # In-app notifications (the bell), sent live too
 ├── reminders/         # Daily reminder emails, their settings, unsubscribe links
+├── push/              # Browser push notifications: devices, sending, VAPID keys
 ├── challenges/        # Challenges, pledges, payments (planned, Sprint 4)
 ├── Dockerfile
 ├── docker-compose.yml # database + API + web app

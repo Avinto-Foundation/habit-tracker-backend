@@ -13,6 +13,7 @@ from django.utils import timezone
 from habits.dates import user_today, user_tz
 from habits.models import Habit
 from habits.streaks import today_overview
+from push import services as push
 
 from .models import ReminderSettings, settings_for
 
@@ -73,7 +74,7 @@ def habits_left(user) -> list[Habit]:
     return [entry["habit"] for entry in overview["due"] if not entry["done_today"]]
 
 
-# --- The email -------------------------------------------------------------------
+# --- The email and the push --------------------------------------------------------
 
 
 def subject_for(habits) -> str:
@@ -102,6 +103,19 @@ def send_reminder(user, habits) -> None:
     email.send()
 
 
+def send_reminder_push(user, habits) -> None:
+    """The same reminder as a push notification, to devices with push on. Sent only
+    after the email went out (so a retry never pushes twice); never raises."""
+    names = ", ".join(habit.name for habit in habits[:3])
+    more = f" and {len(habits) - 3} more" if len(habits) > 3 else ""
+    try:
+        push.send_now(
+            user.pk, push.message(f"{subject_for(habits)}: {names}{more}", "/", tag="reminder")
+        )
+    except Exception:
+        logger.exception("Couldn't push the reminder to user %s", user.pk)
+
+
 def send_due_reminders(now: datetime | None = None) -> int:
     """Send every reminder that's due now. Returns how many were sent.
 
@@ -123,6 +137,8 @@ def send_due_reminders(now: datetime | None = None) -> int:
         except Exception:
             logger.exception("Couldn't send the reminder to user %s", user.pk)
             continue
+        if habits:
+            send_reminder_push(user, habits)
         reminder.last_checked_on = user_today(user)
         reminder.save()
     return sent

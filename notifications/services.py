@@ -1,6 +1,7 @@
 """Making notifications. Called from the friends, squads and feed views.
 
-Every new notification is also pushed live to the person it's for (after saving).
+Every new notification is also pushed live to the person it's for (after saving),
+and sent as a browser push notification to their devices that turned push on.
 Never for things that would hurt or spam: declined requests or invites, being
 removed from a squad, unfriending, someone leaving.
 """
@@ -8,6 +9,7 @@ removed from a squad, unfriending, someone leaving.
 from django.db.models import QuerySet
 
 from live import events as live
+from push import services as push
 
 from .models import Notification, oldest_kept
 
@@ -22,7 +24,22 @@ def notify(recipient, actor, kind, request=None, **about) -> Notification | None
         recipient=recipient, actor=actor, kind=kind, **about
     )
     live.notification_created(notification, request)
+    _push(notification)
     return notification
+
+
+def _push(notification: Notification) -> None:
+    """Browser push for a new notification (nothing if push is off on the server)."""
+    if not push.is_enabled():
+        return
+    from .serializers import link_for, text_for  # serializers import this module's models
+
+    push.send_after_save(
+        notification.recipient_id,
+        push.message(
+            text_for(notification), link_for(notification), tag=f"notification-{notification.pk}"
+        ),
+    )
 
 
 def visible_to(user) -> QuerySet:
