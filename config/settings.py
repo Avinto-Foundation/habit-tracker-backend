@@ -65,6 +65,7 @@ INSTALLED_APPS = [
     "reminders",
     "push",
     "challenges",
+    "pledges",
 ]
 
 MIDDLEWARE = [
@@ -181,6 +182,9 @@ REST_FRAMEWORK = {
         "push_subscribe": "30/hour",
         # Starting challenges.
         "challenge_create": "20/hour",
+        # Starting a pledge payment, and checking one with eSewa.
+        "pledge": "20/hour",
+        "pledge_verify": "60/hour",
         # Reactions and nudges: friendly, but never spam.
         "reaction": "120/hour",
         "nudge": "30/hour",
@@ -233,6 +237,17 @@ VAPID_PRIVATE_KEY = env("VAPID_PRIVATE_KEY", "")
 VAPID_SUBJECT = env("VAPID_SUBJECT", "mailto:admin@habitsquad.local")
 # Send pushes in a background thread so requests never wait for a push service.
 PUSH_IN_BACKGROUND = True
+
+
+# --- Pledges: eSewa ePay v2, TEST MODE ONLY -----------------------------------------
+# These are eSewa's public sandbox values (no real money). The server refuses to
+# start with any other address (pledges/checks.py).
+ESEWA_PRODUCT_CODE = env("ESEWA_PRODUCT_CODE", "EPAYTEST")
+ESEWA_SECRET_KEY = env("ESEWA_SECRET_KEY", "8gBm/:&EnhH.1/q")
+ESEWA_FORM_URL = env("ESEWA_FORM_URL", "https://rc-epay.esewa.com.np/api/epay/main/v2/form")
+ESEWA_STATUS_URL = env(
+    "ESEWA_STATUS_URL", "https://rc.esewa.com.np/api/epay/transaction/status/"
+)
 
 
 # --- Google sign-in ---------------------------------------------------------

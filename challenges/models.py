@@ -19,7 +19,16 @@ class Challenge(models.Model):
     Squad members join with one of their own habits (a `Participant`); progress is
     the number of days in the challenge with a check-in on that habit. When it's
     over, each person is marked completed or not (services.decide_results).
+
+    People may pledge money on it (pledges app); money from those who don't complete
+    it goes to its `cause`.
     """
+
+    class Cause(models.TextChoices):
+        EDUCATION = "education", "Children's education"
+        CLEAN_WATER = "clean_water", "Clean water"
+        ANIMALS = "animals", "Animal welfare"
+        TREES = "trees", "Planting trees"
 
     squad = models.ForeignKey("squads.Squad", on_delete=models.CASCADE, related_name="challenges")
     created_by = models.ForeignKey(
@@ -37,6 +46,12 @@ class Challenge(models.Model):
     )
     goal_days = models.PositiveSmallIntegerField(
         validators=[MinValueValidator(1)], help_text="Days with a check-in needed to complete it."
+    )
+    cause = models.CharField(
+        max_length=20,
+        choices=Cause.choices,
+        default=Cause.EDUCATION,
+        help_text="Where forfeited pledges go (test mode: recorded only).",
     )
     created_at = models.DateTimeField(auto_now_add=True)
     finished_at = models.DateTimeField(

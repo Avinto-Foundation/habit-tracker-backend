@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 
 from habits.dates import user_today
+from pledges.models import Pledge
 from squads.views import my_squad
 
 from . import services
@@ -27,7 +28,12 @@ ONLY_MEMBERS = "Only members of the challenge's squad can see it; for anyone els
 
 def with_participants(queryset):
     return queryset.select_related("squad", "created_by").prefetch_related(
-        Prefetch("participants", queryset=Participant.objects.select_related("user", "habit"))
+        Prefetch("participants", queryset=Participant.objects.select_related("user", "habit")),
+        Prefetch(
+            "pledges",
+            queryset=Pledge.objects.filter(status__in=Pledge.WITH_MONEY),
+            to_attr="money_pledges",
+        ),
     )
 
 

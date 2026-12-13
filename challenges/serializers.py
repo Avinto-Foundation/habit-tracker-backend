@@ -6,6 +6,8 @@ from rest_framework import serializers
 
 from friends.serializers import UserCardSerializer
 from habits.models import Habit
+from pledges.models import Pledge
+from pledges.serializers import PledgeSerializer
 from squads.models import Squad
 
 from . import services
@@ -37,6 +39,9 @@ class EntrySerializer(serializers.Serializer):
     )
     progress = serializers.IntegerField(help_text="Days with a check-in so far.")
     completed = serializers.BooleanField(allow_null=True, help_text="Null until decided.")
+    pledged = serializers.IntegerField(
+        allow_null=True, help_text="Rupees they put on it (paid), or null."
+    )
 
 
 class MyEntrySerializer(serializers.Serializer):
@@ -64,6 +69,8 @@ class ChallengeSerializer(serializers.ModelSerializer):
     status = serializers.SerializerMethodField()
     participant_count = serializers.SerializerMethodField()
     me = serializers.SerializerMethodField()
+    cause_label = serializers.CharField(source="get_cause_display", read_only=True)
+    total_pledged = serializers.SerializerMethodField()
 
     class Meta:
         model = Challenge
@@ -79,8 +86,23 @@ class ChallengeSerializer(serializers.ModelSerializer):
             "status",
             "participant_count",
             "me",
+            "cause",
+            "cause_label",
+            "total_pledged",
         ]
         read_only_fields = fields
+
+    def _pledges(self, challenge) -> dict[int, Pledge]:
+        """{user id: pledge} for the pledges with money behind them (prefetched by
+        the views as `money_pledges`)."""
+        pledges = getattr(challenge, "money_pledges", None)
+        if pledges is None:
+            pledges = challenge.pledges.filter(status__in=Pledge.WITH_MONEY)
+        return {pledge.user_id: pledge for pledge in pledges}
+
+    def get_total_pledged(self, challenge) -> int:
+        """Rupees at stake (paid pledges, also once refunded or forfeited)."""
+        return sum(pledge.amount for pledge in self._pledges(challenge).values())
 
     def _info(self, challenge):
         """The participants and their progress, worked out once per challenge."""
@@ -122,6 +144,8 @@ class ChallengeDetailSerializer(ChallengeSerializer):
     can_join = serializers.SerializerMethodField()
     can_leave = serializers.SerializerMethodField()
     can_cancel = serializers.SerializerMethodField()
+    my_pledge = serializers.SerializerMethodField()
+    can_pledge = serializers.SerializerMethodField()
 
     class Meta(ChallengeSerializer.Meta):
         fields = [
@@ -130,6 +154,8 @@ class ChallengeDetailSerializer(ChallengeSerializer):
             "can_join",
             "can_leave",
             "can_cancel",
+            "my_pledge",
+            "can_pledge",
         ]
         read_only_fields = fields
 
@@ -141,15 +167,31 @@ class ChallengeDetailSerializer(ChallengeSerializer):
         entries, progress = self._info(challenge)
         ranked = sorted(entries, key=lambda e: (-progress[e.pk], e.joined_at, e.pk))
         viewer = self._viewer()
+        pledges = self._pledges(challenge)
         return [
             {
                 "user": UserCardSerializer(e.user, context=self.context).data,
                 "habit": _habit_shown(e, viewer),
                 "progress": progress[e.pk],
                 "completed": e.completed,
+                "pledged": pledges[e.user_id].amount if e.user_id in pledges else None,
             }
             for e in ranked
         ]
+
+    @extend_schema_field(PledgeSerializer(allow_null=True))
+    def get_my_pledge(self, challenge):
+        """My latest pledge (any status, e.g. still waiting for eSewa), or null."""
+        pledge = Pledge.objects.filter(challenge=challenge, user=self._viewer()).first()
+        return PledgeSerializer(pledge).data if pledge else None
+
+    def get_can_pledge(self, challenge) -> bool:
+        """Joined, not started (my day), and no paid pledge yet."""
+        return (
+            self._joined(challenge)
+            and services.can_join(challenge, self.context["today"])
+            and self._viewer().pk not in self._pledges(challenge)
+        )
 
     def get_can_join(self, challenge) -> bool:
         return not self._joined(challenge) and services.can_join(challenge, self.context["today"])
@@ -191,6 +233,11 @@ class ChallengeCreateSerializer(serializers.Serializer):
     )
     habit = MyHabitField(
         required=False, allow_null=True, help_text="Join it yourself with this habit (optional)."
+    )
+    cause = serializers.ChoiceField(
+        choices=Challenge.Cause.choices,
+        required=False,
+        help_text="Where forfeited pledges go. Default: education.",
     )
 
     def validate_start_date(self, value):
