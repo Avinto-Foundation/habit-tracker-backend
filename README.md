@@ -28,9 +28,10 @@ AMPW Capstone Project · 28 Oct 2026 to 4 Jan 2027 · Student: Samikshya Adhikar
 - [x] Daily reminder emails and inviting friends by email
 - [x] Browser push notifications (Web Push) for notifications and reminders
 - [x] Squad challenges with a live leaderboard and results
+- [x] Money pledges on challenges with eSewa (**test mode only**: sandbox, no real money)
 
 **Planned**
-- [ ] Pledges on challenges and a premium subscription (Stripe / eSewa **test mode only**) *(Sprint 4)*
+- [ ] Premium (eSewa **test mode only**) *(Sprint 4)*
 - [ ] GitHub integration *(Sprint 4)*
 - [ ] Admin panel, roles & permissions, deployment *(Sprint 4)*
 
@@ -122,7 +123,7 @@ docker compose exec backend python manage.py createsuperuser
 | React app | http://localhost:5173 |
 | API + Swagger | http://localhost:8000/api/docs/ |
 | PostgreSQL (Docker) | `localhost:5433` (5433, so it doesn't clash with a local PostgreSQL on 5432) |
-| Reminders & challenge results | the `scheduler` service runs `send_reminders` and `finish_challenges` every 15 minutes (emails appear in `docker compose logs -f scheduler` unless SMTP is set in `.env`) |
+| Reminders & challenge results | the `scheduler` service runs `send_reminders`, `check_pledges` and `finish_challenges` every 15 minutes (emails appear in `docker compose logs -f scheduler` unless SMTP is set in `.env`) |
 | Redis (Docker) | inside Docker only, for live updates and the cache |
 
 | Task | Command |
@@ -162,8 +163,10 @@ Create a `.env` file in the project root. Never commit `.env`; only commit `.env
 | `DEFAULT_FROM_EMAIL` | *(optional)* Sender shown on emails | `HabitSquad <you@gmail.com>` |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | *(optional)* Keys for push notifications, from `python manage.py generate_vapid_keys`. Empty = push off | `BHQx…` / `Wpn2…` |
 | `VAPID_SUBJECT` | *(optional)* Contact for push services (`mailto:` or a URL) | `mailto:you@example.com` |
+| `ESEWA_PRODUCT_CODE` / `ESEWA_SECRET_KEY` | *(optional)* eSewa test merchant. Default: eSewa's public sandbox values | `EPAYTEST` |
+| `ESEWA_FORM_URL` / `ESEWA_STATUS_URL` | *(optional)* eSewa addresses; **must** be the sandbox (checked at start-up) | the sandbox defaults |
 
-More variables (Stripe, GitHub) will be added in later sprints.
+More variables (GitHub) will be added in later sprints.
 
 **Emails in development:** by default nothing is really sent; emails (like password reset links) are printed in the terminal where `python manage.py runserver` is running. See `.env.example` to send real emails with Gmail.
 
@@ -334,6 +337,20 @@ A challenge is a goal over fixed dates in a squad: it starts today or up to 30 d
 
 **Results:** `python manage.py finish_challenges` (every 15 minutes, like reminders) decides each person's result once the day **after** the last day is over for them (the last day can still be ticked off then, like any "yesterday"): `completed` if they reached the goal, with the days done. Results are then fixed, and each person gets a `challenge_ended` notification (and push). Only members of the squad can see its challenges (404 for anyone else).
 
+### Pledges (eSewa, test mode only)
+
+| Method | URL | What it does |
+|---|---|---|
+| POST | `/api/challenges/<id>/pledge/` | Pledge `{"amount"}` (Rs 100–5,000) once you've joined, until the end of the start day. Returns a pending pledge and the eSewa form to send. Max 20 per hour |
+| GET | `/api/challenges/<id>/pledge/` | My latest pledge on it, or `null` |
+| POST | `/api/pledges/esewa/verify/` | `{"transaction_uuid", "data"?}` when eSewa sends the person back: the payment counts only if **eSewa's status check** says it's complete for the right amount. Max 60 per hour |
+
+Challenges also show `cause` (chosen when starting it: `education`, `clean_water`, `animals`, `trees`), `total_pledged`, each person's `pledged`, and my `my_pledge` / `can_pledge`.
+
+**The money:** paid up front. Complete the challenge, leave it before the start, or have it cancelled (or its squad deleted) → **refund due**: eSewa's sandbox has no refund API, so an admin pays it back and marks it (Admin → Pledges → "I've paid these back"). Don't complete it → **forfeited** to the cause (recorded only). Statuses: `pending`, `paid`, `failed`, `refund_due`, `refunded`, `forfeited`. The result notification says what happens to the money. `python manage.py check_pledges` (every 15 minutes) asks eSewa about payments still waiting, e.g. when the tab was closed after paying; after 2 days they count as not paid.
+
+**Test mode only:** the server refuses to start unless both eSewa addresses are eSewa's sandbox. The sandbox values are the defaults, so nothing needs setting up. To pay on eSewa's test page use a test eSewa ID `9806800001` (to `9806800005`) with password `Nepal@123`; if it asks for a code, use the one the sandbox shows (MPIN `1122` is for eSewa's app). These come from eSewa's developer docs (developer.esewa.com.np): check there if they stop working.
+
 **Habit privacy:** each habit has `visibility`: `friends` (default: friends **and squad mates** see it and its streak) or `private` (only you). Archived habits and check-in notes are never shown to others. The usernames `search`, `admin`, `me` and `api` are reserved because they're words in URLs.
 
 ### Reminders
@@ -387,7 +404,8 @@ habit-tracker-backend/
 ├── notifications/     # In-app notifications (the bell), sent live too
 ├── reminders/         # Daily reminder emails, their settings, unsubscribe links
 ├── push/              # Browser push notifications: devices, sending, VAPID keys
-├── challenges/        # Squad challenges, leaderboard, results (pledges planned, Sprint 4)
+├── challenges/        # Squad challenges, leaderboard, results
+├── pledges/           # Money pledges with eSewa (sandbox / test mode only)
 ├── Dockerfile
 ├── docker-compose.yml # database + API + web app
 ├── manage.py

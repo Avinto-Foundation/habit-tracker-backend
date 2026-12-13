@@ -32,12 +32,30 @@ def text_for(notification: Notification) -> str:
         entry = notification.participant
         challenge = entry.challenge
         if entry.completed:
-            return f"You completed “{challenge.name}”: {entry.days_done} of {challenge.days} days 🎉"
-        return (
-            f"“{challenge.name}” has ended: you did {entry.days_done} of the "
-            f"{challenge.goal_days} days you aimed for."
-        )
+            text = f"You completed “{challenge.name}”: {entry.days_done} of {challenge.days} days 🎉"
+        else:
+            text = (
+                f"“{challenge.name}” has ended: you did {entry.days_done} of the "
+                f"{challenge.goal_days} days you aimed for."
+            )
+        return text + pledge_text(entry)
     return name
+
+
+def pledge_text(entry) -> str:
+    """The sentence about the money, e.g. " Your Rs 500 will be paid back."."""
+    from pledges.models import Pledge
+
+    pledge = Pledge.objects.filter(
+        challenge_id=entry.challenge_id,
+        user_id=entry.user_id,
+        status__in=[Pledge.Status.REFUND_DUE, Pledge.Status.REFUNDED, Pledge.Status.FORFEITED],
+    ).first()
+    if pledge is None:
+        return ""
+    if pledge.status == Pledge.Status.FORFEITED:
+        return f" Your Rs {pledge.amount:,} goes to {entry.challenge.get_cause_display()}."
+    return f" Your Rs {pledge.amount:,} will be paid back."
 
 
 def link_for(notification: Notification) -> str:

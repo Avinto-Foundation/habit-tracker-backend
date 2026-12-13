@@ -18,6 +18,7 @@ from habits.dates import user_today
 from habits.models import CheckIn
 from live import events as live
 from notifications import services as notifications
+from pledges import services as pledges
 from squads.models import Membership
 
 from .models import Challenge, Participant
@@ -144,6 +145,7 @@ def decide_results(now=None) -> int:
             participant.completed = participant.days_done >= participant.challenge.goal_days
             participant.decided_at = now
             participant.save(update_fields=["days_done", "completed", "decided_at"])
+            pledges.settle_result(participant)
             notifications.challenge_ended(participant)
         decided += 1
 
