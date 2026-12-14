@@ -133,9 +133,14 @@ class CheckIn(models.Model):
     `date` is the user's own calendar day (their profile time zone), not UTC.
     """
 
+    class Source(models.TextChoices):
+        MANUAL = "manual", "Ticked off by the user"
+        GITHUB = "github", "Automatic, from GitHub activity"
+
     habit = models.ForeignKey(Habit, on_delete=models.CASCADE, related_name="checkins")
     date = models.DateField()
     note = models.CharField(max_length=280, blank=True)
+    source = models.CharField(max_length=10, choices=Source.choices, default=Source.MANUAL)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -67,7 +67,8 @@ services:
       redis:
         condition: service_healthy
 
-  # Sends the daily reminder emails: runs `send_reminders` every 15 minutes.
+  # Every 15 minutes: sends the daily reminder emails (`send_reminders`), checks
+  # pledges and finishes challenges, and checks habits in from GitHub pushes.
   # (After deployment a cron job does the same.) Emails are printed in this
   # service's log unless EMAIL_BACKEND in .env is set to SMTP.
   scheduler:
@@ -77,7 +78,7 @@ services:
       DB_HOST: db
       DB_PORT: "5432"
       REDIS_URL: redis://redis:6379/0
-    command: sh -c "while true; do python manage.py send_reminders; python manage.py check_pledges; python manage.py finish_challenges; sleep 900; done"
+    command: sh -c "while true; do python manage.py send_reminders; python manage.py check_pledges; python manage.py finish_challenges; python manage.py sync_github; sleep 900; done"
     depends_on:
       db:
         condition: service_healthy

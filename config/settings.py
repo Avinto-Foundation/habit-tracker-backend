@@ -66,6 +66,7 @@ INSTALLED_APPS = [
     "push",
     "challenges",
     "pledges",
+    "integrations",
 ]
 
 MIDDLEWARE = [
@@ -185,6 +186,9 @@ REST_FRAMEWORK = {
         # Starting a pledge payment, and checking one with eSewa.
         "pledge": "20/hour",
         "pledge_verify": "60/hour",
+        # GitHub: finishing a connection, and "Sync now" (each one calls GitHub).
+        "github_connect": "20/hour",
+        "github_sync": "30/hour",
         # Reactions and nudges: friendly, but never spam.
         "reaction": "120/hour",
         "nudge": "30/hour",
@@ -255,6 +259,16 @@ ESEWA_STATUS_URL = env(
 # OAuth Client ID from Google Cloud Console (the same one the frontend uses).
 # Empty means Google sign-in is switched off and the endpoint answers 503.
 GOOGLE_CLIENT_ID = env("GOOGLE_CLIENT_ID", "")
+
+
+# --- GitHub (habits that check themselves in from pushes) ----------------------------
+
+# From a GitHub OAuth App (GitHub > Settings > Developer settings > OAuth Apps). Its
+# "Authorization callback URL" must be GITHUB_REDIRECT_URI. Empty means connecting
+# GitHub is switched off (the connect endpoints answer 503).
+GITHUB_CLIENT_ID = env("GITHUB_CLIENT_ID", "")
+GITHUB_CLIENT_SECRET = env("GITHUB_CLIENT_SECRET", "")
+GITHUB_REDIRECT_URI = env("GITHUB_REDIRECT_URI", f"{FRONTEND_URL}/github/callback")
 
 
 # --- API docs (Swagger / OpenAPI) -------------------------------------------
