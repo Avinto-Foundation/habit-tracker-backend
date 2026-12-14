@@ -88,8 +88,8 @@ class CheckInSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = CheckIn
-        fields = ["id", "habit", "date", "note", "created_at"]
-        read_only_fields = ["id", "habit", "created_at"]
+        fields = ["id", "habit", "date", "note", "source", "created_at"]
+        read_only_fields = ["id", "habit", "source", "created_at"]
 
     def validate(self, attrs: dict) -> dict:
         habit = self.context["habit"]
@@ -129,8 +129,8 @@ class CheckInNoteSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = CheckIn
-        fields = ["id", "habit", "date", "note", "created_at"]
-        read_only_fields = ["id", "habit", "date", "created_at"]
+        fields = ["id", "habit", "date", "note", "source", "created_at"]
+        read_only_fields = ["id", "habit", "date", "source", "created_at"]
         extra_kwargs = {"note": {"required": True}}
 
 

@@ -29,10 +29,10 @@ AMPW Capstone Project · 28 Oct 2026 to 4 Jan 2027 · Student: Samikshya Adhikar
 - [x] Browser push notifications (Web Push) for notifications and reminders
 - [x] Squad challenges with a live leaderboard and results
 - [x] Money pledges on challenges with eSewa (**test mode only**: sandbox, no real money)
+- [x] GitHub integration: a habit checks itself in when you push to GitHub
 
 **Planned**
 - [ ] Premium (eSewa **test mode only**) *(Sprint 4)*
-- [ ] GitHub integration *(Sprint 4)*
 - [ ] Admin panel, roles & permissions, deployment *(Sprint 4)*
 
 ## Tech stack
@@ -123,7 +123,7 @@ docker compose exec backend python manage.py createsuperuser
 | React app | http://localhost:5173 |
 | API + Swagger | http://localhost:8000/api/docs/ |
 | PostgreSQL (Docker) | `localhost:5433` (5433, so it doesn't clash with a local PostgreSQL on 5432) |
-| Reminders & challenge results | the `scheduler` service runs `send_reminders`, `check_pledges` and `finish_challenges` every 15 minutes (emails appear in `docker compose logs -f scheduler` unless SMTP is set in `.env`) |
+| Reminders, challenge results & GitHub | the `scheduler` service runs `send_reminders`, `check_pledges`, `finish_challenges` and `sync_github` every 15 minutes (emails appear in `docker compose logs -f scheduler` unless SMTP is set in `.env`) |
 | Redis (Docker) | inside Docker only, for live updates and the cache |
 
 | Task | Command |
@@ -165,8 +165,8 @@ Create a `.env` file in the project root. Never commit `.env`; only commit `.env
 | `VAPID_SUBJECT` | *(optional)* Contact for push services (`mailto:` or a URL) | `mailto:you@example.com` |
 | `ESEWA_PRODUCT_CODE` / `ESEWA_SECRET_KEY` | *(optional)* eSewa test merchant. Default: eSewa's public sandbox values | `EPAYTEST` |
 | `ESEWA_FORM_URL` / `ESEWA_STATUS_URL` | *(optional)* eSewa addresses; **must** be the sandbox (checked at start-up) | the sandbox defaults |
-
-More variables (GitHub) will be added in later sprints.
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | *(optional)* A GitHub OAuth App's keys. Empty = connecting GitHub off | `Ov23li…` / `3f9a…` |
+| `GITHUB_REDIRECT_URI` | *(optional)* The OAuth App's callback URL. Default: `FRONTEND_URL` + `/github/callback` | `http://localhost:5173/github/callback` |
 
 **Emails in development:** by default nothing is really sent; emails (like password reset links) are printed in the terminal where `python manage.py runserver` is running. See `.env.example` to send real emails with Gmail.
 
@@ -350,6 +350,23 @@ Challenges also show `cause` (chosen when starting it: `education`, `clean_water
 **The money:** paid up front. Complete the challenge, leave it before the start, or have it cancelled (or its squad deleted) → **refund due**: eSewa's sandbox has no refund API, so an admin pays it back and marks it (Admin → Pledges → "I've paid these back"). Don't complete it → **forfeited** to the cause (recorded only). Statuses: `pending`, `paid`, `failed`, `refund_due`, `refunded`, `forfeited`. The result notification says what happens to the money. `python manage.py check_pledges` (every 15 minutes) asks eSewa about payments still waiting, e.g. when the tab was closed after paying; after 2 days they count as not paid.
 
 **Test mode only:** the server refuses to start unless both eSewa addresses are eSewa's sandbox. The sandbox values are the defaults, so nothing needs setting up. To pay on eSewa's test page use a test eSewa ID `9806800001` (to `9806800005`) with password `Nepal@123`; if it asks for a code, use the one the sandbox shows (MPIN `1122` is for eSewa's app). These come from eSewa's developer docs (developer.esewa.com.np): check there if they stop working.
+
+### GitHub (habits that check themselves in)
+
+| Method | URL | What it does |
+|---|---|---|
+| GET | `/api/github/` | My connection: `available` (server set up), `connected`, `login`, `last_synced_at`, `last_sync_error`, and the linked `habits` |
+| POST | `/api/github/connect/` | Start connecting: returns the GitHub `authorize_url` to send the browser to (503 if the server has no GitHub app) |
+| POST | `/api/github/connect/finish/` | `{"code", "state"}` from GitHub's return address (`/github/callback` in the frontend), within 10 minutes. One GitHub account per HabitSquad account. Max 20 per hour |
+| DELETE | `/api/github/` | Disconnect: unlinks habits (check-ins stay) and cancels the app's access on GitHub |
+| PUT / DELETE | `/api/habits/<id>/github/` | Link a habit `{"repo"}` (`"owner/name"` or a github.com link; empty = any repository), or unlink it |
+| POST | `/api/github/sync/` | Sync now: `{"created", "status"}`. Max 30 per hour |
+
+**How it works:** a **push** to GitHub ticks a linked habit off for that day (in your time zone). Only today and yesterday count, the same as ticking it off by hand, and never days before the habit was created. Automatic check-ins have `source: "github"` (others `"manual"`), note `Pushed to owner/repo`, and show in the feed and challenges like any check-in. Each push is used once, so undoing an automatic check-in sticks. `python manage.py sync_github` runs every 15 minutes (Docker's `scheduler`). GitHub can take a while to list a new push.
+
+**Privacy:** the app asks GitHub for **no permissions**, so it reads public activity only (pushes to private repositories don't count) and can't change anything. The token is stored encrypted with a key made from `SECRET_KEY` and is never shown, not even in the admin.
+
+**Set up:** GitHub → Settings → Developer settings → OAuth Apps → New, with Homepage URL `http://localhost:5173` and Authorization callback URL `http://localhost:5173/github/callback`. Put its Client ID and a new client secret in `.env` (`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`).
 
 **Habit privacy:** each habit has `visibility`: `friends` (default: friends **and squad mates** see it and its streak) or `private` (only you). Archived habits and check-in notes are never shown to others. The usernames `search`, `admin`, `me` and `api` are reserved because they're words in URLs.
 

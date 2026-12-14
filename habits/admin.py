@@ -19,8 +19,8 @@ class HabitAdmin(admin.ModelAdmin):
 
 @admin.register(CheckIn)
 class CheckInAdmin(admin.ModelAdmin):
-    list_display = ["habit", "owner", "date", "note", "created_at"]
-    list_filter = ["date"]
+    list_display = ["habit", "owner", "date", "note", "source", "created_at"]
+    list_filter = ["date", "source"]
     search_fields = ["habit__name", "habit__owner__email", "note"]
     autocomplete_fields = ["habit"]
     readonly_fields = ["created_at"]
