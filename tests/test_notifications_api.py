@@ -16,6 +16,9 @@ from habits.models import Habit
 from notifications.models import Notification
 from squads.models import Membership, Squad, SquadInvite
 
+# These tests are about other notifications: no badge notifications in the way.
+pytestmark = pytest.mark.usefixtures("no_badges")
+
 User = get_user_model()
 NOTIFICATIONS = reverse("notifications")
 UNREAD = reverse("notifications-unread-count")

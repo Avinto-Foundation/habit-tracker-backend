@@ -25,3 +25,13 @@ def clear_cache(in_memory_services):
     cache.clear()
     yield
     cache.clear()
+
+
+@pytest.fixture
+def no_badges(monkeypatch):
+    """Earn no badges (so no `badge_earned` notifications). For tests about other
+    notifications, where a badge notification would be an extra one in the way.
+    Badges themselves are tested in test_badges_api.py."""
+    from badges import services
+
+    monkeypatch.setattr(services, "award", lambda *args, **kwargs: None)

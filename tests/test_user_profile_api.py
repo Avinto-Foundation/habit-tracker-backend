@@ -5,6 +5,8 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -248,15 +250,21 @@ def test_after_unfriending_habits_are_hidden_again(monkeypatch, as_sam, sam, aar
     assert as_sam.get(profile_url("aarav")).json()["habits"] is None
 
 
-def test_query_count_does_not_grow_with_habits(
-    monkeypatch, as_sam, sam, aarav, django_assert_max_num_queries
-):
+def test_query_count_does_not_grow_with_habits(monkeypatch, as_sam, sam, aarav):
     befriend(sam, aarav)
-    for name in ["Run", "Read", "Gym", "Sleep", "Water"]:
-        check_in(make_habit(monkeypatch, aarav, name=name), TODAY)
-
-    with django_assert_max_num_queries(5):
+    check_in(make_habit(monkeypatch, aarav, name="Run"), TODAY)
+    with CaptureQueriesContext(connection) as one_habit:
         as_sam.get(profile_url("aarav"))
+
+    for name in ["Read", "Gym", "Sleep", "Water"]:
+        check_in(make_habit(monkeypatch, aarav, name=name), TODAY)
+    with CaptureQueriesContext(connection) as five_habits:
+        as_sam.get(profile_url("aarav"))
+
+    assert len(five_habits) == len(one_habit)
+    # 5 for the profile and habits, 3 for points and badges (check-ins, completed
+    # challenges, earned badges).
+    assert len(five_habits) <= 8
 
 
 # --- Your own profile -------------------------------------------------------------
