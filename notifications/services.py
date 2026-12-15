@@ -94,3 +94,8 @@ def challenge_created(challenge, member, request=None):
 def challenge_ended(participant):
     """My result in a challenge I joined (from the app, not a person)."""
     return notify(participant.user, None, KIND.CHALLENGE_ENDED, participant=participant)
+
+
+def badge_earned(user_badge, request=None):
+    """I earned a badge (from the app, not a person)."""
+    return notify(user_badge.user, None, KIND.BADGE_EARNED, request, user_badge=user_badge)

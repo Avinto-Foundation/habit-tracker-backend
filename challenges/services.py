@@ -14,6 +14,7 @@ from django.db import transaction
 from django.db.models import Count
 from django.utils import timezone
 
+from badges import services as badges
 from habits.dates import user_today
 from habits.models import CheckIn
 from live import events as live
@@ -147,6 +148,7 @@ def decide_results(now=None) -> int:
             participant.save(update_fields=["days_done", "completed", "decided_at"])
             pledges.settle_result(participant)
             notifications.challenge_ended(participant)
+            badges.challenge_decided(participant)
         decided += 1
 
     # A challenge is finished once every result is decided (with nobody in it: once

@@ -12,6 +12,7 @@ from rest_framework.pagination import CursorPagination
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 
+from badges import services as badges
 from habits.dates import user_today
 from live import events as live
 from notifications import services as notifications
@@ -147,6 +148,7 @@ class ReactionView(generics.GenericAPIView):
         live.reactions_updated(activity)
         if created:  # changing the emoji only changes the existing notification's text
             notifications.reaction(reaction, request)
+            badges.reacted(request.user, request)
         return Response(summary(activity, request.user))
 
     @extend_schema(
