@@ -31,10 +31,11 @@ AMPW Capstone Project · 28 Oct 2026 to 4 Jan 2027 · Student: Samikshya Adhikar
 - [x] Money pledges on challenges with eSewa (**test mode only**: sandbox, no real money)
 - [x] GitHub integration: a habit checks itself in when you push to GitHub
 - [x] Points, levels and badges
+- [x] Roles (member / moderator / admin), reporting, and an admin area (reports, users, stats)
 
 **Planned**
 - [ ] Premium (eSewa **test mode only**) *(Sprint 4)*
-- [ ] Admin panel, roles & permissions, deployment *(Sprint 4)*
+- [ ] Deployment *(Sprint 4)*
 
 ## Tech stack
 
@@ -383,6 +384,21 @@ Challenges also show `cause` (chosen when starting it: `education`, `clean_water
 
 **Habit privacy:** each habit has `visibility`: `friends` (default: friends **and squad mates** see it and its streak) or `private` (only you). Archived habits and check-in notes are never shown to others. The usernames `search`, `admin`, `me` and `api` are reserved because they're words in URLs.
 
+### Reports and the admin area
+
+Everyone has a `role` (in `/me` and the login response): `member` (default), `moderator` or `admin`. Superusers always count as admins. Each role can do everything the one before it can.
+
+| Method | Endpoint | Who | What |
+|---|---|---|---|
+| POST | `/api/reports/` | anyone logged in | Report a person (`username`) or a feed item (`feed_item`) with a `reason` (`spam`, `harassment`, `inappropriate`, `other`) and an optional `note`. One open report per person or item; max 10 an hour |
+| GET | `/api/admin/reports/` | moderators | Reports, newest first, 20 a page. `?status=open` (default), `resolved`, `dismissed`, `all` |
+| POST | `/api/admin/reports/<id>/resolve/` | moderators | `action`: `dismiss`, `remove_content` (deletes the feed item; the check-in stays) or `deactivate_user`, plus an optional `note`. Also closes other open reports about the same item or person |
+| GET | `/api/admin/users/` | moderators | Users with role, `is_active`, habit and open-report counts. `?search=`, `?role=`, `?active=true\|false` |
+| PATCH | `/api/admin/users/<id>/` | moderators | `is_active` (deactivate / reactivate) and, admins only, `role` |
+| GET | `/api/admin/stats/` | admins | Users, check-ins, squads, challenges, open reports, pledges by status |
+
+**Deactivating** switches an account off without deleting anything: they're logged out everywhere, can't log in, and disappear from search, feeds, friends lists and squad members until reactivated. Moderators can only deactivate members; admins can also deactivate moderators. Nobody changes their own account here, and admins can't be deactivated here (use the Django admin). Giving someone the `admin` role also gives them `is_staff` (the Django admin login). To make the first admin: `python manage.py createsuperuser`, or set `role` in the Django admin.
+
 ### Reminders
 
 | Method | URL | What it does |
@@ -436,6 +452,10 @@ habit-tracker-backend/
 ├── push/              # Browser push notifications: devices, sending, VAPID keys
 ├── challenges/        # Squad challenges, leaderboard, results
 ├── pledges/           # Money pledges with eSewa (sandbox / test mode only)
+├── integrations/      # GitHub: connect, link a habit to a repo, sync pushes
+├── badges/            # Points, levels and badges
+├── reports/           # Reporting people and feed items; handling reports
+├── staff/             # Admin area: users, roles, deactivating, stats
 ├── Dockerfile
 ├── docker-compose.yml # database + API + web app
 ├── manage.py

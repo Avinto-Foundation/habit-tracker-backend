@@ -25,6 +25,23 @@ def avatar_upload_path(user: "User", filename: str) -> str:
 RESERVED_USERNAMES = frozenset({"search", "me", "admin", "api"})
 
 
+class Role(models.TextChoices):
+    """What someone may do in the app's admin area (squad owners are a per-squad role).
+
+    * member: a normal user (everyone, by default).
+    * moderator: also handles reports and can deactivate / reactivate members.
+    * admin: everything a moderator can do, plus changing roles and the app's stats.
+    """
+
+    MEMBER = "member", "Member"
+    MODERATOR = "moderator", "Moderator"
+    ADMIN = "admin", "Admin"
+
+
+# Each role can do everything the roles before it can.
+ROLE_ORDER = [Role.MEMBER, Role.MODERATOR, Role.ADMIN]
+
+
 class User(AbstractUser):
     """App user. People log in with their email; the username is their public @handle."""
 
@@ -50,6 +67,13 @@ class User(AbstractUser):
         help_text="Saved as a 512 px WebP image (see accounts/avatars.py).",
     )
 
+    role = models.CharField(
+        max_length=10,
+        choices=Role.choices,
+        default=Role.MEMBER,
+        help_text="Access to the app's admin area. Superusers always count as admins.",
+    )
+
     # Log in with email instead of username.
     USERNAME_FIELD = "email"
     # Extra fields `createsuperuser` asks for (email and password are asked anyway).
@@ -60,6 +84,15 @@ class User(AbstractUser):
 
     def get_full_name(self) -> str:
         return self.full_name
+
+    @property
+    def effective_role(self) -> str:
+        """The role that counts: superusers are always admins."""
+        return Role.ADMIN if self.is_superuser else self.role
+
+    def has_role(self, role: str) -> bool:
+        """At least `role`, e.g. `has_role(Role.MODERATOR)` is true for admins too."""
+        return ROLE_ORDER.index(self.effective_role) >= ROLE_ORDER.index(role)
 
     def get_short_name(self) -> str:
         return self.full_name.split(" ")[0] if self.full_name else self.username
