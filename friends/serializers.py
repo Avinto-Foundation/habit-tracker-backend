@@ -3,6 +3,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from accounts.serializers import AvatarUrlMixin
+from badges.serializers import AchievementsSerializer
 from habits.models import Habit
 from habits.serializers import WeekProgressSerializer
 
@@ -97,6 +98,7 @@ class ProfileSerializer(SearchResultSerializer):
 
     date_joined = serializers.DateTimeField(read_only=True)
     habits = serializers.SerializerMethodField()
+    achievements = serializers.SerializerMethodField()
     nudged_today = serializers.SerializerMethodField()
     can_nudge = serializers.SerializerMethodField()
 
@@ -105,6 +107,7 @@ class ProfileSerializer(SearchResultSerializer):
             *SearchResultSerializer.Meta.fields,
             "date_joined",
             "habits",
+            "achievements",
             "nudged_today",
             "can_nudge",
         ]
@@ -129,6 +132,13 @@ class ProfileSerializer(SearchResultSerializer):
         """Shared habits with streaks. Null unless you're friends or in a squad together."""
         habits = self.context["habits"]
         return None if habits is None else SharedHabitSerializer(habits, many=True).data
+
+    @extend_schema_field(AchievementsSerializer(allow_null=True))
+    def get_achievements(self, user) -> dict | None:
+        """Points, level and earned badges. Null unless you're friends or in a squad
+        together (like `habits`). Needs `achievements` in the context."""
+        achievements = self.context.get("achievements")
+        return None if achievements is None else AchievementsSerializer(achievements).data
 
 
 class FriendshipSerializer(serializers.ModelSerializer):

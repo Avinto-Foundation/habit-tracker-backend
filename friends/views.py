@@ -13,6 +13,8 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 
+from badges import services as badges
+from badges.views import achievements_of
 from feed import services as feed_services
 from habits.models import Habit
 from habits.streaks import shared_habits
@@ -110,6 +112,8 @@ class UserProfileView(generics.GenericAPIView):
             "is `null`. Habits set to `private` are never shown to anyone else.\n\n"
             "Your own username gives `friendship_status: self` and shows your profile the "
             "way friends see it (private habits left out). Usernames aren't case-sensitive.\n\n"
+            "`achievements` (points, level, earned badges) follows the same rule as `habits`: "
+            "null unless you're friends or squad mates (or it's you).\n\n"
             "`nudged_today` / `can_nudge` are for the Nudge button (see `POST /api/nudges/`)."
         ),
         tags=["friends"],
@@ -120,7 +124,7 @@ class UserProfileView(generics.GenericAPIView):
         statuses = services.statuses_for(request.user, [user])
         relation = statuses[user.pk][0]
 
-        habits = None
+        habits = achievements = None
         nudge = {"nudged_today": False, "can_nudge": False}
         if relation in (services.FRIENDS, services.SELF) or are_squad_mates(request.user, user):
             visible = (
@@ -131,6 +135,7 @@ class UserProfileView(generics.GenericAPIView):
                 .order_by("created_at", "id")
             )
             habits = shared_habits(user, visible)
+            achievements = achievements_of(user)
             if relation != services.SELF:
                 already = user.pk in feed_services.nudged_today(request.user, [user])
                 nudge = feed_services.nudge_info(request.user, user, visible, True, already)
@@ -139,6 +144,7 @@ class UserProfileView(generics.GenericAPIView):
             **self.get_serializer_context(),
             "statuses": statuses,
             "habits": habits,
+            "achievements": achievements,
             "nudge": nudge,
         }
         return Response(ProfileSerializer(user, context=context).data)
@@ -214,6 +220,7 @@ class FriendRequestListCreateView(generics.GenericAPIView):
             existing.accepted_at = timezone.now()
             existing.save(update_fields=["status", "accepted_at"])
             notifications.friends_now(existing, me, request)
+            badges.made_friends(existing, request)
             return Response(FriendshipSerializer(existing, context=context).data)
 
         try:
@@ -262,6 +269,7 @@ class FriendRequestAcceptView(generics.GenericAPIView):
         friendship.accepted_at = timezone.now()
         friendship.save(update_fields=["status", "accepted_at"])
         notifications.friends_now(friendship, request.user, request)
+        badges.made_friends(friendship, request)
         return Response(self.get_serializer(friendship).data)
 
 
@@ -484,6 +492,7 @@ class InviteAcceptView(generics.GenericAPIView):
         friendship = invites.accept(inviter, request.user)
         if not were_friends:
             notifications.friends_now(friendship, request.user, request)
+            badges.made_friends(friendship, request)
         return Response(self.get_serializer(friendship).data)
 
 

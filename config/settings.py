@@ -67,6 +67,7 @@ INSTALLED_APPS = [
     "challenges",
     "pledges",
     "integrations",
+    "badges",
 ]
 
 MIDDLEWARE = [
@@ -287,6 +288,7 @@ SPECTACULAR_SETTINGS = {
         "NudgeMessageEnum": "feed.models.Nudge.Message",
         "NotificationTypeEnum": "notifications.models.Notification.Kind",
         "ChallengeStatusEnum": "challenges.serializers.STATUSES",
+        "BadgeKeyEnum": "badges.catalog.CHOICES",
     },
 }
 

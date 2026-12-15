@@ -19,6 +19,7 @@ from datetime import datetime, timedelta
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from badges import services as badges
 from challenges.services import progress_changed
 from feed.services import record_checkin
 from habits.dates import local_date, user_today
@@ -115,6 +116,7 @@ def _check_in(habit, day, push, request=None) -> bool:
         if created:
             live.feed_created(record_checkin(checkin), request)
             progress_changed(habit.pk, day)
+            badges.checked_in(checkin, request)
     return created
 
 

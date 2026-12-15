@@ -9,6 +9,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 
+from badges import services as badges
 from challenges.services import drop_upcoming
 from feed import services as feed_services
 from habits.models import Habit
@@ -140,6 +141,7 @@ class SquadListCreateView(generics.GenericAPIView):
         with transaction.atomic():
             squad = serializer.save(owner=request.user)
             Membership.objects.create(squad=squad, user=request.user)
+            badges.joined_squad(request.user, request)
         return detail_response(request, squad, status.HTTP_201_CREATED)
 
 
@@ -355,6 +357,7 @@ class InviteAcceptView(generics.GenericAPIView):
                 raise ValidationError({"detail": "This squad is full."})
             if not already_in:
                 Membership.objects.create(squad=squad, user=request.user)
+                badges.joined_squad(request.user, request)
             invite.delete()
         return detail_response(request, squad)
 

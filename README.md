@@ -30,6 +30,7 @@ AMPW Capstone Project · 28 Oct 2026 to 4 Jan 2027 · Student: Samikshya Adhikar
 - [x] Squad challenges with a live leaderboard and results
 - [x] Money pledges on challenges with eSewa (**test mode only**: sandbox, no real money)
 - [x] GitHub integration: a habit checks itself in when you push to GitHub
+- [x] Points, levels and badges
 
 **Planned**
 - [ ] Premium (eSewa **test mode only**) *(Sprint 4)*
@@ -319,7 +320,19 @@ Send `{"type": "ping"}` to check the connection (answer: `{"type": "pong"}`).
 | POST | `/api/notifications/<id>/read/` | Mark one as read |
 | POST | `/api/notifications/read-all/` | Mark all as read |
 
-Types: `friend_request`, `friend_accepted`, `squad_invite`, `reaction`, `nudge`, `challenge_created`, `challenge_ended`. `actor` is `null` when the notification comes from the app itself (a challenge result). Each comes with ready-made `text` (e.g. "Aarav Shrestha reacted 🔥 to your check-in: Run") and a `link` (a page of the app, e.g. `/friends`). A notification is linked to what it's about, so it disappears with it: cancelled, declined or accepted requests and invites, removed reactions, undone check-ins. Declines, removals, unfriending and leaving never make a notification. Run `python manage.py delete_old_notifications` once a day (e.g. cron) to delete ones older than 30 days; until then they're just hidden.
+Types: `friend_request`, `friend_accepted`, `squad_invite`, `reaction`, `nudge`, `challenge_created`, `challenge_ended`, `badge_earned`. `actor` is `null` when the notification comes from the app itself (a challenge result, a badge). Each comes with ready-made `text` (e.g. "Aarav Shrestha reacted 🔥 to your check-in: Run") and a `link` (a page of the app, e.g. `/friends`). A notification is linked to what it's about, so it disappears with it: cancelled, declined or accepted requests and invites, removed reactions, undone check-ins. Declines, removals, unfriending and leaving never make a notification. Run `python manage.py delete_old_notifications` once a day (e.g. cron) to delete ones older than 30 days; until then they're just hidden.
+
+### Points, levels and badges
+
+| Method | URL | What it does |
+|---|---|---|
+| GET | `/api/badges/` | My `points`, `level`, `level_points` (where it started), `next_level_points` (`null` at level 10) and every badge with `earned` / `earned_at` |
+
+**Points:** 10 per check-in (by hand or from GitHub) and 50 per completed challenge. They're worked out from history, so undoing a check-in takes its points away. **Levels:** 1 = 0 · 2 = 100 · 3 = 250 · 4 = 500 · 5 = 1,000 · 6 = 2,000 · 7 = 3,500 · 8 = 5,000 · 9 = 7,500 · 10 = 10,000 points.
+
+**Badges** (earned once and kept, each with a `badge_earned` notification): 🌱 First step (first check-in) · 🔥 On fire / ⚡ Unstoppable / 💯 Century (7 / 30 / 100-day streak on a habit) · 📅 Week warrior (a "times per week" goal met 4 weeks in a row) · 🏗️ Habit builder (50 check-ins) · 🤝 Friendly (first friend) · 👥 Squad up (create or join a squad) · 📣 Cheerleader (10 reactions) · 🏆 Challenger (complete a challenge) · 💻 Coder (a check-in from GitHub). The list lives in `badges/catalog.py`.
+
+Profiles (`GET /api/users/<username>/`) include `achievements` (points, level, earned badges) for friends, squad mates and yourself, `null` for others, like `habits`. After deploying, run `python manage.py award_badges` once: it gives existing users the badges their history already earned, without notifications (safe to run again).
 
 ### Challenges
 

@@ -39,6 +39,9 @@ def text_for(notification: Notification) -> str:
                 f"{challenge.goal_days} days you aimed for."
             )
         return text + pledge_text(entry)
+    if kind == KIND.BADGE_EARNED:
+        badge = notification.user_badge.info
+        return f"You earned the {badge.icon} {badge.name} badge!"
     return name
 
 
@@ -73,6 +76,8 @@ def link_for(notification: Notification) -> str:
         return f"/challenges/{notification.challenge_id}"
     if kind == KIND.CHALLENGE_ENDED:
         return f"/challenges/{notification.participant.challenge_id}"
+    if kind == KIND.BADGE_EARNED:
+        return "/profile"
     return "/"  # a nudge: the Today page
 
 
@@ -112,4 +117,5 @@ RELATED = [
     "nudge",
     "challenge__squad",
     "participant__challenge",
+    "user_badge",
 ]

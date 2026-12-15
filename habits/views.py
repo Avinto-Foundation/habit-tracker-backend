@@ -12,6 +12,7 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
+from badges import services as badges
 from challenges.services import progress_changed
 from feed.services import record_checkin
 from live import events as live
@@ -260,6 +261,8 @@ class CheckInListCreateView(HabitCheckInsMixin, generics.GenericAPIView):
                 live.feed_created(record_checkin(checkin), request)
                 # Squads see the challenge leaderboard move (if it counts for one).
                 progress_changed(checkin.habit_id, checkin.date)
+                # Maybe a new badge (first check-in, a streak...).
+                badges.checked_in(checkin, request)
         code = status.HTTP_201_CREATED if serializer.was_created else status.HTTP_200_OK
         return Response(serializer.data, status=code)
 
