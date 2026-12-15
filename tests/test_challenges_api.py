@@ -19,6 +19,9 @@ from habits.models import CheckIn, Habit
 from notifications.models import Notification
 from squads.models import Membership, Squad
 
+# These tests are about other notifications: no badge notifications in the way.
+pytestmark = pytest.mark.usefixtures("no_badges")
+
 User = get_user_model()
 MINE = reverse("my-challenges")
 

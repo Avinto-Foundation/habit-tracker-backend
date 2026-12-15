@@ -21,6 +21,9 @@ from habits.models import Habit
 from push import services
 from push.models import PushSubscription
 
+# These tests are about other notifications: no badge notifications in the way.
+pytestmark = pytest.mark.usefixtures("no_badges")
+
 User = get_user_model()
 PUBLIC_KEY = reverse("push-public-key")
 SUBSCRIPTIONS = reverse("push-subscriptions")

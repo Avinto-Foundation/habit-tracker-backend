@@ -17,6 +17,9 @@ from friends.models import Friendship
 from habits.models import Habit
 from squads.models import Membership, Squad
 
+# These tests are about other notifications: no badge notifications in the way.
+pytestmark = pytest.mark.usefixtures("no_badges")
+
 User = get_user_model()
 TICKET = reverse("ws-ticket")
 NOW = datetime(2026, 11, 20, 6, 0, tzinfo=dt_timezone.utc)
