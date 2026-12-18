@@ -308,8 +308,10 @@ class FriendListView(generics.GenericAPIView):
     )
     def get(self, request):
         me = request.user
+        # Deactivated accounts are left out (the friendship is kept if they come back).
         friendships = Friendship.objects.filter(
-            Q(from_user=me) | Q(to_user=me), status=Friendship.Status.ACCEPTED
+            Q(from_user=me, to_user__is_active=True) | Q(to_user=me, from_user__is_active=True),
+            status=Friendship.Status.ACCEPTED,
         ).select_related("from_user", "to_user")
         ordered = sorted(friendships, key=lambda f: f.other(me).full_name.casefold())
         return Response(self.get_serializer(ordered, many=True).data)

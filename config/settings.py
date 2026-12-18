@@ -68,6 +68,8 @@ INSTALLED_APPS = [
     "pledges",
     "integrations",
     "badges",
+    "reports",
+    "staff",
 ]
 
 MIDDLEWARE = [
@@ -190,6 +192,8 @@ REST_FRAMEWORK = {
         # GitHub: finishing a connection, and "Sync now" (each one calls GitHub).
         "github_connect": "20/hour",
         "github_sync": "30/hour",
+        # Reporting people and feed items.
+        "report": "10/hour",
         # Reactions and nudges: friendly, but never spam.
         "reaction": "120/hour",
         "nudge": "30/hour",
@@ -289,6 +293,8 @@ SPECTACULAR_SETTINGS = {
         "NotificationTypeEnum": "notifications.models.Notification.Kind",
         "ChallengeStatusEnum": "challenges.serializers.STATUSES",
         "BadgeKeyEnum": "badges.catalog.CHOICES",
+        "RoleEnum": "accounts.models.Role",
+        "ReportStatusEnum": "reports.models.Report.Status",
     },
 }
 

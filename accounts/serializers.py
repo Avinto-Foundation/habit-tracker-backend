@@ -13,7 +13,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from friends import invites
 
 from . import avatars, google, password_reset
-from .models import RESERVED_USERNAMES, validate_timezone
+from .models import RESERVED_USERNAMES, Role, validate_timezone
 from .tokens import RememberMeRefreshToken, refresh_token_for
 
 User = get_user_model()
@@ -68,6 +68,12 @@ class UserSerializer(AvatarUrlMixin, serializers.ModelSerializer):
     """The public details of a user, as sent to the frontend."""
 
     avatar = serializers.SerializerMethodField()
+    role = serializers.ChoiceField(
+        source="effective_role",
+        choices=Role.choices,
+        read_only=True,
+        help_text="member, moderator or admin (superusers are admins).",
+    )
 
     class Meta:
         model = User
@@ -80,6 +86,7 @@ class UserSerializer(AvatarUrlMixin, serializers.ModelSerializer):
             "bio",
             "avatar",
             "date_joined",
+            "role",
         ]
         read_only_fields = fields
 
@@ -333,6 +340,12 @@ class MeSerializer(AvatarUrlMixin, serializers.ModelSerializer):
     full_name = serializers.CharField(max_length=150)
     username = username_field()
     avatar = serializers.SerializerMethodField()
+    role = serializers.ChoiceField(
+        source="effective_role",
+        choices=Role.choices,
+        read_only=True,
+        help_text="member, moderator or admin (superusers are admins).",
+    )
 
     class Meta:
         model = User
@@ -345,6 +358,7 @@ class MeSerializer(AvatarUrlMixin, serializers.ModelSerializer):
             "bio",
             "avatar",
             "date_joined",
+            "role",
         ]
         # Email changes need extra safety checks, so they get their own endpoint later.
         read_only_fields = ["id", "email", "date_joined"]

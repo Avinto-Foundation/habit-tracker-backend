@@ -54,7 +54,8 @@ def members_with_habits(squad: Squad, viewer) -> list[dict]:
     One query for the members and two for all their habits and check-ins together,
     however many members there are. Streaks use each member's own time zone.
     """
-    memberships = list(squad.memberships.select_related("user"))
+    # Deactivated accounts are left out (their membership is kept if they come back).
+    memberships = list(squad.memberships.filter(user__is_active=True).select_related("user"))
     habits = (
         Habit.objects.filter(
             owner__in=[m.user_id for m in memberships],

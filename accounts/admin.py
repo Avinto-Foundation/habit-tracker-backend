@@ -9,7 +9,8 @@ class UserAdmin(BaseUserAdmin):
     """Django's user admin, adjusted for email login, full name, time zone, bio and photo."""
 
     ordering = ["email"]
-    list_display = ["email", "username", "full_name", "timezone", "is_staff"]
+    list_display = ["email", "username", "full_name", "role", "is_active", "is_staff"]
+    list_filter = ["role", "is_active", "is_staff", "is_superuser"]
     search_fields = ["email", "username", "full_name"]
 
     # The "edit user" page
@@ -18,7 +19,16 @@ class UserAdmin(BaseUserAdmin):
         ("Profile", {"fields": ("username", "full_name", "timezone", "bio", "avatar")}),
         (
             "Permissions",
-            {"fields": ("is_active", "is_staff", "is_superuser", "groups", "user_permissions")},
+            {
+                "fields": (
+                    "role",
+                    "is_active",
+                    "is_staff",
+                    "is_superuser",
+                    "groups",
+                    "user_permissions",
+                )
+            },
         ),
         ("Important dates", {"fields": ("last_login", "date_joined")}),
     )
