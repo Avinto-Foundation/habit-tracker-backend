@@ -75,7 +75,7 @@ class PledgeView(generics.GenericAPIView):
             pledge, form = services.start(challenge, request.user, serializer.validated_data["amount"])
         except services.PledgeError as error:
             raise ValidationError({"detail": str(error)}) from None
-        data = PledgeStartSerializer(PledgeStartSerializer.build(pledge, form)).data
+        data = PledgeStartSerializer(PledgeStartSerializer.build(pledge, form, request)).data
         return Response(data, status=status.HTTP_201_CREATED)
 
 

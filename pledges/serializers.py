@@ -1,5 +1,6 @@
-from django.conf import settings
 from rest_framework import serializers
+
+from payments import esewa
 
 from .models import MAX_AMOUNT, MIN_AMOUNT, Pledge
 
@@ -37,8 +38,9 @@ class PledgeStartSerializer(serializers.Serializer):
     esewa = EsewaFormSerializer()
 
     @staticmethod
-    def build(pledge, form) -> dict:
-        return {"pledge": pledge, "esewa": {"url": settings.ESEWA_FORM_URL, "fields": form}}
+    def build(pledge, form, request) -> dict:
+        """`esewa.url` depends on the mode: eSewa's sandbox, or our local test page."""
+        return {"pledge": pledge, "esewa": {"url": esewa.form_url(request), "fields": form}}
 
 
 class VerifySerializer(serializers.Serializer):

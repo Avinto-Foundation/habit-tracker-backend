@@ -383,6 +383,15 @@ Challenges also show `cause` (chosen when starting it: `education`, `clean_water
 
 eSewa's sandbox is sometimes down (it was from 14 Dec 2026). For development, set `ESEWA_MODE=local` in `.env` (needs `DEBUG=True`; the server refuses to start otherwise) and restart. The payment form then goes to **our stand-in page** (`/api/payments/test-esewa/`), which checks the form's signature like eSewa, shows **Pay** / **Cancel**, and sends you back with eSewa-style signed `data`. The status check then reads our own `TestPayment` table instead of asking eSewa. Everything else is the real flow. Set it back to `sandbox` (the default) to use eSewa's test servers.
 
+It works for **pledges and Premium** alike. Tests always start in sandbox mode, whatever `.env` says.
+
+**Trying a pledge by hand (local mode):**
+1. Two friends in a squad; one starts a challenge that starts **tomorrow** (pick a cause) and both join it.
+2. Each pledges an amount → the test page shows it → **Pay** → back on "Pledge paid".
+3. To see the result without waiting, in the admin (Challenges) set the start date to a past day so it has ended, add enough check-ins for one person (admin → Check-ins, on the challenge's days), then run `python manage.py finish_challenges`: the one who completed it gets **refund due**, the other **forfeited** to the cause, and both get a notification saying so.
+4. Admin → Pledges → select the refund-due one → "I've paid these back" → **refunded**.
+5. Also try: **Cancel** on the test page (not paid, pledging again works); paying then closing the tab before coming back (`python manage.py check_pledges` finds it); leaving the challenge before it starts (refund due).
+
 ### GitHub (habits that check themselves in)
 
 | Method | URL | What it does |
