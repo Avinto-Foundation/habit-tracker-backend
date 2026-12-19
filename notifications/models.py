@@ -33,6 +33,7 @@ class Notification(models.Model):
         CHALLENGE_CREATED = "challenge_created", "New challenge in my squad"
         CHALLENGE_ENDED = "challenge_ended", "My challenge result"
         BADGE_EARNED = "badge_earned", "I earned a badge"
+        PREMIUM_STARTED = "premium_started", "My premium payment went through"
 
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications"
@@ -68,6 +69,13 @@ class Notification(models.Model):
     )
     user_badge = models.ForeignKey(
         "badges.UserBadge", on_delete=models.CASCADE, null=True, blank=True, related_name="+"
+    )
+    premium_payment = models.ForeignKey(
+        "premium.PremiumPayment",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="+",
     )
     read_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=now)

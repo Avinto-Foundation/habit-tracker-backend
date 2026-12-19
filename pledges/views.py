@@ -11,7 +11,7 @@ from challenges.views import NOT_YOURS, my_challenge
 from habits.dates import user_today
 
 from . import services
-from .esewa import EsewaError
+from payments.esewa import EsewaError
 from .models import Pledge
 from .serializers import (
     PledgeCreateSerializer,

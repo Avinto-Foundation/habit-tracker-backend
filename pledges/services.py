@@ -14,7 +14,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from . import esewa
+from payments import esewa
 from .models import Pledge
 
 logger = logging.getLogger(__name__)

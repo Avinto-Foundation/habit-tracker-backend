@@ -99,6 +99,7 @@ class ProfileSerializer(SearchResultSerializer):
     date_joined = serializers.DateTimeField(read_only=True)
     habits = serializers.SerializerMethodField()
     achievements = serializers.SerializerMethodField()
+    is_premium = serializers.BooleanField(read_only=True, help_text="Shown as a ⭐ badge.")
     nudged_today = serializers.SerializerMethodField()
     can_nudge = serializers.SerializerMethodField()
 
@@ -108,6 +109,7 @@ class ProfileSerializer(SearchResultSerializer):
             "date_joined",
             "habits",
             "achievements",
+            "is_premium",
             "nudged_today",
             "can_nudge",
         ]

@@ -6,4 +6,4 @@ class PledgesConfig(AppConfig):
     name = "pledges"
 
     def ready(self):
-        from . import checks, signals  # noqa: F401  (registers them)
+        from . import signals  # noqa: F401  (registers them)

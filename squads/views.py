@@ -15,6 +15,7 @@ from feed import services as feed_services
 from habits.models import Habit
 from habits.streaks import shared_habits
 from notifications import services as notifications
+from premium import services as premium
 
 from . import services
 from .models import MAX_MEMBERS, Membership, Squad, SquadInvite
@@ -139,6 +140,7 @@ class SquadListCreateView(generics.GenericAPIView):
     def post(self, request):
         serializer = SquadWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        premium.check_can_create_squad(request.user)  # free plan: 2 squads you own
         with transaction.atomic():
             squad = serializer.save(owner=request.user)
             Membership.objects.create(squad=squad, user=request.user)

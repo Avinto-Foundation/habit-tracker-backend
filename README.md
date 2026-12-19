@@ -34,7 +34,7 @@ AMPW Capstone Project · 28 Oct 2026 to 4 Jan 2027 · Student: Samikshya Adhikar
 - [x] Roles (member / moderator / admin), reporting, and an admin area (reports, users, stats)
 
 **Planned**
-- [ ] Premium (eSewa **test mode only**) *(Sprint 4)*
+- [x] Premium (eSewa **test mode only**): monthly / yearly, removes the free limits
 - [ ] Deployment *(Sprint 4)*
 
 ## Tech stack
@@ -125,7 +125,7 @@ docker compose exec backend python manage.py createsuperuser
 | React app | http://localhost:5173 |
 | API + Swagger | http://localhost:8000/api/docs/ |
 | PostgreSQL (Docker) | `localhost:5433` (5433, so it doesn't clash with a local PostgreSQL on 5432) |
-| Reminders, challenge results & GitHub | the `scheduler` service runs `send_reminders`, `check_pledges`, `finish_challenges` and `sync_github` every 15 minutes (emails appear in `docker compose logs -f scheduler` unless SMTP is set in `.env`) |
+| Reminders, challenge results & GitHub | the `scheduler` service runs `send_reminders`, `check_pledges`, `check_premium`, `finish_challenges` and `sync_github` every 15 minutes (emails appear in `docker compose logs -f scheduler` unless SMTP is set in `.env`) |
 | Redis (Docker) | inside Docker only, for live updates and the cache |
 
 | Task | Command |
@@ -364,6 +364,24 @@ Challenges also show `cause` (chosen when starting it: `education`, `clean_water
 **The money:** paid up front. Complete the challenge, leave it before the start, or have it cancelled (or its squad deleted) → **refund due**: eSewa's sandbox has no refund API, so an admin pays it back and marks it (Admin → Pledges → "I've paid these back"). Don't complete it → **forfeited** to the cause (recorded only). Statuses: `pending`, `paid`, `failed`, `refund_due`, `refunded`, `forfeited`. The result notification says what happens to the money. `python manage.py check_pledges` (every 15 minutes) asks eSewa about payments still waiting, e.g. when the tab was closed after paying; after 2 days they count as not paid.
 
 **Test mode only:** the server refuses to start unless both eSewa addresses are eSewa's sandbox. The sandbox values are the defaults, so nothing needs setting up. To pay on eSewa's test page use a test eSewa ID `9806800001` (to `9806800005`) with password `Nepal@123`; if it asks for a code, use the one the sandbox shows (MPIN `1122` is for eSewa's app). These come from eSewa's developer docs (developer.esewa.com.np): check there if they stop working.
+
+### Premium (eSewa, test mode only)
+
+| Method | URL | What it does |
+|---|---|---|
+| GET | `/api/premium/` | My plan: `is_premium`, `premium_until`, `limits` (what I use; `limit` is `null` with Premium), `free_limits` and the `plans` |
+| POST | `/api/premium/buy/` | Buy `{"plan": "monthly" \| "yearly"}`: returns a pending payment and the eSewa form to send. Max 20 per hour |
+| POST | `/api/premium/esewa/verify/` | `{"transaction_uuid", "data"?}` when eSewa sends the person back (to `/premium/<uuid>/done` or `/failed` in the frontend): counts only if **eSewa's status check** says it's complete for the right amount. Max 60 per hour |
+
+**Plans:** Monthly Rs 150 (30 days), Yearly Rs 1,500 (365 days). Paid once, no auto-renew (eSewa has no subscriptions); buying again **adds** the days to the current end date. A `premium_started` notification confirms it.
+
+**Free plan:** up to **5 active habits** and **2 squads you create**. Over the limit, creating a habit, un-archiving one or creating a squad answers **403** with `{"detail", "code": "premium_required"}`. Nothing is taken away: people who already have more keep them, and when Premium ends nothing is deleted.
+
+`/me` and the login response include `is_premium` and `premium_until`; profiles include `is_premium` (a ⭐ in the app). `python manage.py check_premium` (every 15 minutes, like `check_pledges`) asks eSewa about payments still waiting.
+
+### Testing payments without eSewa (`ESEWA_MODE=local`)
+
+eSewa's sandbox is sometimes down (it was from 14 Dec 2026). For development, set `ESEWA_MODE=local` in `.env` (needs `DEBUG=True`; the server refuses to start otherwise) and restart. The payment form then goes to **our stand-in page** (`/api/payments/test-esewa/`), which checks the form's signature like eSewa, shows **Pay** / **Cancel**, and sends you back with eSewa-style signed `data`. The status check then reads our own `TestPayment` table instead of asking eSewa. Everything else is the real flow. Set it back to `sandbox` (the default) to use eSewa's test servers.
 
 ### GitHub (habits that check themselves in)
 

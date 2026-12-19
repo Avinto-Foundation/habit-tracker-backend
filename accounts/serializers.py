@@ -74,6 +74,10 @@ class UserSerializer(AvatarUrlMixin, serializers.ModelSerializer):
         read_only=True,
         help_text="member, moderator or admin (superusers are admins).",
     )
+    is_premium = serializers.BooleanField(read_only=True, help_text="Premium right now.")
+    premium_until = serializers.DateTimeField(
+        read_only=True, allow_null=True, help_text="When Premium ends (or ended); null if never."
+    )
 
     class Meta:
         model = User
@@ -87,6 +91,8 @@ class UserSerializer(AvatarUrlMixin, serializers.ModelSerializer):
             "avatar",
             "date_joined",
             "role",
+            "is_premium",
+            "premium_until",
         ]
         read_only_fields = fields
 
@@ -346,6 +352,10 @@ class MeSerializer(AvatarUrlMixin, serializers.ModelSerializer):
         read_only=True,
         help_text="member, moderator or admin (superusers are admins).",
     )
+    is_premium = serializers.BooleanField(read_only=True, help_text="Premium right now.")
+    premium_until = serializers.DateTimeField(
+        read_only=True, allow_null=True, help_text="When Premium ends (or ended); null if never."
+    )
 
     class Meta:
         model = User
@@ -359,6 +369,8 @@ class MeSerializer(AvatarUrlMixin, serializers.ModelSerializer):
             "avatar",
             "date_joined",
             "role",
+            "is_premium",
+            "premium_until",
         ]
         # Email changes need extra safety checks, so they get their own endpoint later.
         read_only_fields = ["id", "email", "date_joined"]

@@ -57,6 +57,8 @@ def test_login_returns_tokens_and_user(user):
         "avatar": None,
         "date_joined": user.date_joined.isoformat().replace("+00:00", "Z"),
         "role": "member",
+        "is_premium": False,
+        "premium_until": None,
     }
     assert "password" not in body["user"]
 
