@@ -1,4 +1,4 @@
-"""eSewa ePay v2, sandbox (test mode) only.
+"""eSewa ePay v2, test mode only. Used by pledges and premium.
 
 1. We make a signed form; the browser sends it to eSewa, where the person logs in
    with a test eSewa ID and pays.
@@ -9,6 +9,13 @@
 
 The signature is HMAC-SHA256 (base64) of "field=value,field=value" for the fields
 listed in `signed_field_names`, with the merchant's secret key.
+
+Two modes (`ESEWA_MODE`):
+
+* `sandbox` (default): eSewa's own test servers.
+* `local`: our stand-in for eSewa's test page (payments/views.py), for development
+  when the sandbox is down. Same form, same signed answer, and the status check reads
+  our TestPayment table instead. Needs DEBUG on (payments/checks.py).
 """
 
 import base64
@@ -19,9 +26,11 @@ import json
 
 import requests
 from django.conf import settings
+from django.urls import reverse
 
 # eSewa's test (sandbox) servers. Anything else would be real money.
 SANDBOX_HOSTS = ("rc-epay.esewa.com.np", "rc.esewa.com.np")
+MODES = ("sandbox", "local")
 SIGNED_FIELDS = "total_amount,transaction_uuid,product_code"
 TIMEOUT = 10  # seconds
 
@@ -39,6 +48,17 @@ def sign(message: str) -> str:
 
 def signed(values: dict, names: str) -> str:
     return sign(",".join(f"{name}={values[name]}" for name in names.split(",")))
+
+
+def is_local() -> bool:
+    return settings.ESEWA_MODE == "local"
+
+
+def form_url(request) -> str:
+    """Where the browser POSTs the payment form."""
+    if is_local():
+        return request.build_absolute_uri(reverse("test-esewa"))
+    return settings.ESEWA_FORM_URL
 
 
 def payment_form(amount: int, transaction_uuid: str, success_url: str, failure_url: str) -> dict:
@@ -80,6 +100,8 @@ def amount_of(value) -> float:
 def check_status(transaction_uuid: str, amount: int) -> dict:
     """Ask eSewa what happened to a payment. Returns its answer, e.g.
     {"status": "COMPLETE", "ref_id": "...", "total_amount": 500.0, ...}."""
+    if is_local():
+        return local_status(transaction_uuid)
     try:
         response = requests.get(
             settings.ESEWA_STATUS_URL,
@@ -97,3 +119,36 @@ def check_status(transaction_uuid: str, amount: int) -> dict:
     if not isinstance(answer, dict) or "status" not in answer:
         raise EsewaError(f"Unexpected answer: {answer!r}")
     return answer
+
+
+def local_status(transaction_uuid: str) -> dict:
+    """The status check in local mode: paid on our stand-in page, or not found."""
+    from .models import TestPayment
+
+    payment = TestPayment.objects.filter(transaction_uuid=transaction_uuid).first()
+    if payment is None:
+        return {"status": "NOT_FOUND", "transaction_uuid": transaction_uuid}
+    return {
+        "status": "COMPLETE",
+        "ref_id": payment.ref_id,
+        "total_amount": float(payment.total_amount),
+        "transaction_uuid": transaction_uuid,
+    }
+
+
+# The fields eSewa signs in the `data` it sends back after a payment.
+RETURN_FIELDS = "transaction_code,status,total_amount,transaction_uuid,product_code,signed_field_names"
+
+
+def return_data(transaction_uuid: str, amount: int, ref_id: str) -> str:
+    """The `?data=` eSewa adds to the success address (made by our stand-in page)."""
+    values = {
+        "transaction_code": ref_id,
+        "status": "COMPLETE",
+        "total_amount": f"{amount}.0",
+        "transaction_uuid": transaction_uuid,
+        "product_code": settings.ESEWA_PRODUCT_CODE,
+        "signed_field_names": RETURN_FIELDS,
+    }
+    values["signature"] = signed(values, RETURN_FIELDS)
+    return base64.b64encode(json.dumps(values).encode()).decode()

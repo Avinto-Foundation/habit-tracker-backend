@@ -54,6 +54,8 @@ def test_get_me_returns_the_logged_in_user(user, logged_in):
         "avatar": None,
         "date_joined": user.date_joined.isoformat().replace("+00:00", "Z"),
         "role": "member",
+        "is_premium": False,
+        "premium_until": None,
     }
 
 

@@ -16,6 +16,7 @@ from badges import services as badges
 from challenges.services import progress_changed
 from feed.services import record_checkin
 from live import events as live
+from premium import services as premium
 
 from .dates import is_today_or_yesterday
 from .models import CheckIn, Habit
@@ -130,7 +131,14 @@ class HabitViewSet(viewsets.ModelViewSet):
         return habits
 
     def perform_create(self, serializer):
+        premium.check_can_add_habit(self.request.user)  # free plan: 5 active habits
         serializer.save(owner=self.request.user)
+
+    def perform_update(self, serializer):
+        # Bringing a habit back from the archive counts as adding one.
+        if serializer.instance.archived and serializer.validated_data.get("archived") is False:
+            premium.check_can_add_habit(self.request.user)
+        serializer.save()
 
     @extend_schema(
         summary="Today's habits",

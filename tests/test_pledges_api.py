@@ -24,7 +24,7 @@ from rest_framework.throttling import ScopedRateThrottle
 
 from challenges.models import Challenge, Participant
 from habits.models import CheckIn, Habit
-from pledges import esewa
+from payments import esewa
 from pledges.models import Pledge
 from squads.models import Membership, Squad
 
@@ -555,11 +555,11 @@ def test_admin_marks_refunds_done(monkeypatch, challenge, sam, aarav, fake_esewa
 def test_real_esewa_addresses_are_refused(settings, setting, url):
     setattr(settings, setting, url)
 
-    errors = [e for e in run_checks() if e.id == "pledges.E001"]
+    errors = [e for e in run_checks() if e.id == "payments.E001"]
 
     assert len(errors) == 1
     assert "test mode only" in errors[0].msg
 
 
 def test_the_sandbox_passes_the_check():
-    assert not [e for e in run_checks() if e.id == "pledges.E001"]
+    assert not [e for e in run_checks() if e.id == "payments.E001"]

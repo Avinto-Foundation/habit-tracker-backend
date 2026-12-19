@@ -4,6 +4,7 @@ from zoneinfo import available_timezones
 from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.utils import timezone
 
 
 def validate_timezone(value: str) -> None:
@@ -73,6 +74,11 @@ class User(AbstractUser):
         default=Role.MEMBER,
         help_text="Access to the app's admin area. Superusers always count as admins.",
     )
+    premium_until = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="Premium (paid with eSewa, test mode) lasts until this moment. Empty = free.",
+    )
 
     # Log in with email instead of username.
     USERNAME_FIELD = "email"
@@ -89,6 +95,11 @@ class User(AbstractUser):
     def effective_role(self) -> str:
         """The role that counts: superusers are always admins."""
         return Role.ADMIN if self.is_superuser else self.role
+
+    @property
+    def is_premium(self) -> bool:
+        """Premium right now (it ends by itself when `premium_until` has passed)."""
+        return self.premium_until is not None and self.premium_until > timezone.now()
 
     def has_role(self, role: str) -> bool:
         """At least `role`, e.g. `has_role(Role.MODERATOR)` is true for admins too."""

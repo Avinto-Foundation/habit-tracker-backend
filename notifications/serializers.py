@@ -42,7 +42,18 @@ def text_for(notification: Notification) -> str:
     if kind == KIND.BADGE_EARNED:
         badge = notification.user_badge.info
         return f"You earned the {badge.icon} {badge.name} badge!"
+    if kind == KIND.PREMIUM_STARTED:
+        return f"⭐ You're Premium until {premium_end(notification)}. Thank you!"
     return name
+
+
+def premium_end(notification: Notification) -> str:
+    """The end date the payment gave, in the person's time zone, e.g. "18 Jan 2027"."""
+    from zoneinfo import ZoneInfo
+
+    end = notification.premium_payment.premium_until
+    day = end.astimezone(ZoneInfo(notification.recipient.timezone)).date()
+    return f"{day.day} {day:%b %Y}"
 
 
 def pledge_text(entry) -> str:
@@ -78,6 +89,8 @@ def link_for(notification: Notification) -> str:
         return f"/challenges/{notification.participant.challenge_id}"
     if kind == KIND.BADGE_EARNED:
         return "/profile"
+    if kind == KIND.PREMIUM_STARTED:
+        return "/premium"
     return "/"  # a nudge: the Today page
 
 
@@ -118,4 +131,6 @@ RELATED = [
     "challenge__squad",
     "participant__challenge",
     "user_badge",
+    "premium_payment",
+    "recipient",
 ]

@@ -70,6 +70,8 @@ INSTALLED_APPS = [
     "badges",
     "reports",
     "staff",
+    "payments",
+    "premium",
 ]
 
 MIDDLEWARE = [
@@ -189,6 +191,9 @@ REST_FRAMEWORK = {
         # Starting a pledge payment, and checking one with eSewa.
         "pledge": "20/hour",
         "pledge_verify": "60/hour",
+        # Buying premium, and checking a premium payment with eSewa.
+        "premium": "20/hour",
+        "premium_verify": "60/hour",
         # GitHub: finishing a connection, and "Sync now" (each one calls GitHub).
         "github_connect": "20/hour",
         "github_sync": "30/hour",
@@ -248,9 +253,12 @@ VAPID_SUBJECT = env("VAPID_SUBJECT", "mailto:admin@habitsquad.local")
 PUSH_IN_BACKGROUND = True
 
 
-# --- Pledges: eSewa ePay v2, TEST MODE ONLY -----------------------------------------
+# --- Payments (pledges, premium): eSewa ePay v2, TEST MODE ONLY --------------------
 # These are eSewa's public sandbox values (no real money). The server refuses to
-# start with any other address (pledges/checks.py).
+# start with any other address (payments/checks.py).
+# ESEWA_MODE: "sandbox" (eSewa's test servers) or "local" (our stand-in page at
+# /api/payments/test-esewa/, for development when the sandbox is down; DEBUG only).
+ESEWA_MODE = env("ESEWA_MODE", "sandbox")
 ESEWA_PRODUCT_CODE = env("ESEWA_PRODUCT_CODE", "EPAYTEST")
 ESEWA_SECRET_KEY = env("ESEWA_SECRET_KEY", "8gBm/:&EnhH.1/q")
 ESEWA_FORM_URL = env("ESEWA_FORM_URL", "https://rc-epay.esewa.com.np/api/epay/main/v2/form")
@@ -295,6 +303,7 @@ SPECTACULAR_SETTINGS = {
         "BadgeKeyEnum": "badges.catalog.CHOICES",
         "RoleEnum": "accounts.models.Role",
         "ReportStatusEnum": "reports.models.Report.Status",
+        "PremiumPlanEnum": "premium.plans.CHOICES",
     },
 }
 

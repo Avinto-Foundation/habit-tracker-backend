@@ -149,9 +149,10 @@ def test_list_shows_only_my_squads_with_counts(as_sam, sam, aarav, maya):
     assert {s["id"] for s in body} == {mine.pk, joined.pk}
 
 
-def test_a_person_can_be_in_many_squads(as_sam, sam):
+def test_a_person_can_be_in_many_squads(as_sam, sam, aarav):
+    # Joining has no limit (creating squads does on the free plan: see test_premium_api).
     for number in range(8):
-        as_sam.post(SQUADS, {"name": f"Squad {number}"}, format="json")
+        make_squad(aarav, sam, name=f"Squad {number}")
 
     assert len(as_sam.get(SQUADS).json()) == 8
 
