@@ -16,6 +16,9 @@ def in_memory_services(settings):
     settings.VAPID_PUBLIC_KEY = ""
     settings.VAPID_PRIVATE_KEY = ""
     settings.PUSH_IN_BACKGROUND = False
+    # Payments start in eSewa sandbox mode (even if .env says ESEWA_MODE=local for
+    # trying things by hand); tests for the local test page switch to it themselves.
+    settings.ESEWA_MODE = "sandbox"
 
 
 @pytest.fixture(autouse=True)

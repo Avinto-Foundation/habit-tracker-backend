@@ -1,5 +1,6 @@
 """Pledges on challenges with eSewa (sandbox, test mode): starting a payment, checking
-it with eSewa, paying back and forfeiting, and staying in test mode.
+it with eSewa, paying back and forfeiting, and staying in test mode. The last part
+runs the whole flow through our local test page (ESEWA_MODE=local).
 
 eSewa is faked at the network level (requests.get), so the real signing and
 checking code runs."""
@@ -9,6 +10,7 @@ import json
 from datetime import date, datetime, timedelta, timezone as dt_timezone
 from io import StringIO
 from unittest import mock
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 import requests
@@ -25,6 +27,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from challenges.models import Challenge, Participant
 from habits.models import CheckIn, Habit
 from payments import esewa
+from payments.models import TestPayment
 from pledges.models import Pledge
 from squads.models import Membership, Squad
 
@@ -563,3 +566,93 @@ def test_real_esewa_addresses_are_refused(settings, setting, url):
 
 def test_the_sandbox_passes_the_check():
     assert not [e for e in run_checks() if e.id == "payments.E001"]
+
+
+# --- The whole flow on the local test page (ESEWA_MODE=local) -----------------------------
+
+
+@pytest.fixture
+def local_mode(settings):
+    settings.ESEWA_MODE = "local"
+
+
+def post_form(path, fields):
+    return APIClient().post(path, fields)  # a normal HTML form post, no login
+
+
+def pay_locally(user, challenge, amount=500):
+    """Pledge, press "Pay" on the test page, come back and verify. Returns the answer."""
+    started = pledge(user, challenge, amount)
+    assert started.status_code == 201, started.data
+    uuid = started.data["pledge"]["transaction_uuid"]
+    paid = post_form(reverse("test-esewa-pay"), started.data["esewa"]["fields"])
+    location = urlparse(paid["Location"])
+    assert location.path == f"/pledges/{uuid}/done"
+    data = parse_qs(location.query)["data"][0]
+    return client_for(user).post(VERIFY, {"transaction_uuid": uuid, "data": data}, format="json")
+
+
+def test_local_mode_sends_the_pledge_form_to_our_test_page(challenge, sam, local_mode):
+    response = pledge(sam, challenge)
+
+    assert response.data["esewa"]["url"] == "http://testserver/api/payments/test-esewa/"
+    page = post_form(reverse("test-esewa"), response.data["esewa"]["fields"]).content.decode()
+    assert "Pay Rs 500" in page
+
+
+def test_the_sandbox_form_address_is_unchanged(settings, challenge, sam):
+    assert pledge(sam, challenge).data["esewa"]["url"] == settings.ESEWA_FORM_URL
+
+
+def test_paying_on_the_test_page_then_the_challenge_decides(
+    monkeypatch, challenge, sam, aarav, local_mode
+):
+    sams = pay_locally(sam, challenge, 500)
+    aaravs = pay_locally(aarav, challenge, 1000)
+
+    assert sams.data["pledge"]["status"] == "paid"
+    assert aaravs.data["pledge"]["status"] == "paid"
+    assert TestPayment.objects.count() == 2
+    shown = client_for(sam).get(reverse("challenge-detail", args=[challenge.pk])).data
+    assert shown["total_pledged"] == 1500
+
+    decide(monkeypatch, challenge)  # Sam did 4 of 5 days (goal 4), Aarav none
+
+    statuses = {p.user.username: p.status for p in Pledge.objects.all()}
+    assert statuses == {"sam": "refund_due", "aarav": "forfeited"}
+    assert result_text(sam).endswith("🎉 Your Rs 500 will be paid back.")
+    assert result_text(aarav).endswith("Your Rs 1,000 goes to Clean water.")
+
+
+def test_cancelling_on_the_test_page_then_pledging_again(challenge, sam, local_mode):
+    started = pledge(sam, challenge)
+    uuid = started.data["pledge"]["transaction_uuid"]
+
+    cancelled = post_form(reverse("test-esewa-cancel"), started.data["esewa"]["fields"])
+
+    assert cancelled["Location"] == f"http://localhost:5173/pledges/{uuid}/failed"
+    checked = client_for(sam).post(VERIFY, {"transaction_uuid": uuid}, format="json")
+    assert checked.data["pledge"]["status"] == "failed"
+    assert pay_locally(sam, challenge).data["pledge"]["status"] == "paid"
+
+
+def test_leaving_after_paying_on_the_test_page_means_paid_back(challenge, aarav, local_mode):
+    pay_locally(aarav, challenge)
+
+    client_for(aarav).post(reverse("challenge-leave", args=[challenge.pk]))
+
+    assert Pledge.objects.get().status == "refund_due"
+
+
+def test_check_pledges_finds_test_page_payments_nobody_came_back_from(
+    challenge, sam, aarav, local_mode
+):
+    paid = pledge(sam, challenge)
+    post_form(reverse("test-esewa-pay"), paid.data["esewa"]["fields"])  # then closed the tab
+    pledge(aarav, challenge)  # never paid
+    Pledge.objects.filter(user=aarav).update(created_at=NOW - timedelta(days=3))
+
+    call_command("check_pledges", stdout=StringIO())
+
+    statuses = {p.user.username: p.status for p in Pledge.objects.all()}
+    assert statuses == {"sam": "paid", "aarav": "failed"}
