@@ -153,6 +153,22 @@ def refund_leaver(challenge_id, user_id) -> None:
         mark_refund_due(pledge)
 
 
+def paid_back_before_start(challenge_id, user_id) -> bool:
+    """They left before the start and an admin already returned their money: they
+    can't join that challenge again (rule from issue #65)."""
+    return Pledge.objects.filter(
+        challenge_id=challenge_id, user_id=user_id, status=STATUS.REFUNDED
+    ).exists()
+
+
+def restore_on_rejoin(challenge_id, user_id) -> None:
+    """They left before the start (money marked to go back) and joined again before
+    the start: the money hasn't been returned yet, so it's back in play."""
+    Pledge.objects.filter(
+        challenge_id=challenge_id, user_id=user_id, status=STATUS.REFUND_DUE
+    ).update(status=STATUS.PAID, settled_at=None)
+
+
 def check_pending(now=None) -> int:
     """Ask eSewa about payments still waiting (e.g. the tab was closed after paying).
     Returns how many were sorted out."""

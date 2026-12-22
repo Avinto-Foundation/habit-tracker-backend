@@ -28,6 +28,7 @@ from challenges.models import Challenge, Participant
 from habits.models import CheckIn, Habit
 from payments import esewa
 from payments.models import TestPayment
+from pledges import services
 from pledges.models import Pledge
 from squads.models import Membership, Squad
 
@@ -488,6 +489,83 @@ def test_a_decided_pledge_isnt_changed_when_the_challenge_goes_later(
     Challenge.objects.filter(pk=challenge.pk).delete()
 
     assert Pledge.objects.get().status == "forfeited"
+
+
+# --- Leaving and joining again (issue #65) ---------------------------------------------
+
+
+def leave_and_rejoin(user, challenge):
+    """Leave the challenge, then join again with the same habit."""
+    habit = Participant.objects.get(challenge=challenge, user=user).habit_id
+    client_for(user).post(reverse("challenge-leave", args=[challenge.pk]))
+    return client_for(user).post(
+        reverse("challenge-join", args=[challenge.pk]), {"habit": habit}, format="json"
+    )
+
+
+def test_rejoining_before_the_start_puts_the_pledge_back_in_play(
+    monkeypatch, challenge, sam, aarav, fake_esewa
+):
+    paid_pledge(aarav, challenge, fake_esewa, 500)
+
+    response = leave_and_rejoin(aarav, challenge)
+
+    assert response.status_code == 201, response.data
+    saved = Pledge.objects.get()
+    assert (saved.status, saved.settled_at) == ("paid", None)
+    assert response.data["my_pledge"]["status"] == "paid"
+    assert response.data["can_pledge"] is False  # still one pledge each
+    assert response.data["total_pledged"] == 500
+    # ... and the result decides it like anyone else's (Aarav did 0 days).
+    decide(monkeypatch, challenge)
+    assert Pledge.objects.get().status == "forfeited"
+
+
+def test_rejoining_is_refused_once_the_money_was_paid_back(challenge, aarav, fake_esewa):
+    paid_pledge(aarav, challenge, fake_esewa)
+    habit = Participant.objects.get(challenge=challenge, user=aarav).habit_id
+    client_for(aarav).post(reverse("challenge-leave", args=[challenge.pk]))
+    services.mark_refunded(Pledge.objects.all())
+
+    response = client_for(aarav).post(
+        reverse("challenge-join", args=[challenge.pk]), {"habit": habit}, format="json"
+    )
+
+    assert response.status_code == 400
+    assert response.data["detail"] == (
+        "You left this challenge and your pledge was paid back, so you can't join it again."
+    )
+    assert not Participant.objects.filter(challenge=challenge, user=aarav).exists()
+    assert Pledge.objects.get().status == "refunded"
+
+
+def test_leaving_and_rejoining_without_a_pledge_is_fine(challenge, aarav):
+    response = leave_and_rejoin(aarav, challenge)
+
+    assert response.status_code == 201
+    assert response.data["can_pledge"] is True
+
+
+def test_a_failed_payment_doesnt_stop_rejoining(challenge, aarav):
+    pledge(aarav, challenge)
+    Pledge.objects.update(status=STATUS.FAILED)
+
+    assert leave_and_rejoin(aarav, challenge).status_code == 201
+    assert Pledge.objects.get().status == "failed"
+
+
+def test_the_total_leaves_out_people_who_left(challenge, sam, aarav, fake_esewa):
+    paid_pledge(sam, challenge, fake_esewa, 500)
+    paid_pledge(aarav, challenge, fake_esewa, 1000)
+
+    client_for(aarav).post(reverse("challenge-leave", args=[challenge.pk]))
+
+    shown = client_for(sam).get(reverse("challenge-detail", args=[challenge.pk])).data
+    assert shown["total_pledged"] == 500
+    listed = client_for(sam).get(reverse("squad-challenges", args=[challenge.squad_id])).data
+    listed = listed["results"] if isinstance(listed, dict) else listed
+    assert next(c for c in listed if c["id"] == challenge.pk)["total_pledged"] == 500
+    assert Pledge.objects.get(user=aarav).status == "refund_due"
 
 
 # --- Payments that were never checked ------------------------------------------------------

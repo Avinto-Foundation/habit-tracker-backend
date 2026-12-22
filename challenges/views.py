@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 
 from habits.dates import user_today
+from pledges import services as pledges
 from pledges.models import Pledge
 from squads.views import my_squad
 
@@ -151,11 +152,16 @@ class ChallengeJoinView(generics.GenericAPIView):
 
     @extend_schema(
         summary="Join a challenge",
-        description="With one of your habits; until the end of the start day (yours).",
+        description="With one of your habits; until the end of the start day (yours). "
+        "Rejoining after leaving puts a pledge that hasn't been paid back yet back in play; "
+        "once it has been paid back you can't rejoin.",
         tags=["challenges"],
         responses={
             201: ChallengeDetailSerializer,
-            400: OpenApiResponse(description="Already in it, it has started, or not your habit."),
+            400: OpenApiResponse(
+                description="Already in it, it has started, not your habit, or you left "
+                "it and your pledge was paid back."
+            ),
             404: NOT_YOURS,
         },
     )
@@ -165,11 +171,19 @@ class ChallengeJoinView(generics.GenericAPIView):
         serializer.is_valid(raise_exception=True)
         if not services.can_join(challenge, user_today(request.user)):
             raise ValidationError({"detail": "This challenge has already started."})
+        if pledges.paid_back_before_start(challenge.pk, request.user.pk):
+            raise ValidationError(
+                {
+                    "detail": "You left this challenge and your pledge was paid back, "
+                    "so you can't join it again."
+                }
+            )
         try:
             with transaction.atomic():
                 Participant.objects.create(
                     challenge=challenge, user=request.user, habit=serializer.validated_data["habit"]
                 )
+                pledges.restore_on_rejoin(challenge.pk, request.user.pk)
         except IntegrityError:
             raise ValidationError({"detail": "You're already in this challenge."}) from None
         return detail_response(request, pk, status.HTTP_201_CREATED)

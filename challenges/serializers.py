@@ -101,8 +101,11 @@ class ChallengeSerializer(serializers.ModelSerializer):
         return {pledge.user_id: pledge for pledge in pledges}
 
     def get_total_pledged(self, challenge) -> int:
-        """Rupees at stake (paid pledges, also once refunded or forfeited)."""
-        return sum(pledge.amount for pledge in self._pledges(challenge).values())
+        """Rupees at stake: pledges of the people in it (also once paid back or
+        forfeited). Money of people who left before the start doesn't count."""
+        in_it = {entry.user_id for entry in self._info(challenge)[0]}
+        pledges = self._pledges(challenge)
+        return sum(pledge.amount for user_id, pledge in pledges.items() if user_id in in_it)
 
     def _info(self, challenge):
         """The participants and their progress, worked out once per challenge."""
