@@ -208,11 +208,18 @@ def is_due_today(habit, done: set[date], start: date, today: date) -> bool:
     return is_scheduled(habit, today)
 
 
+def count_on(habit: Habit, day: date, stored: int | None, done: bool) -> int:
+    """Times done on a day, to show. A day that's done counts at least the goal, e.g.
+    when it was ticked off in one go or by GitHub."""
+    stored = stored or 0
+    return max(stored, habit.daily_goal) if done else stored
+
+
 def today_overview(user, habits) -> dict:
     """Everything for GET /api/habits/today/.
 
-    `habits` must be the user's active habits with `checkins` prefetched, so this
-    runs no extra database queries however many habits there are.
+    `habits` must be the user's active habits with `checkins` and `day_counts`
+    prefetched, so this runs no extra database queries however many habits there are.
     """
     today = user_today(user)
     due, not_due = [], []
@@ -222,10 +229,12 @@ def today_overview(user, habits) -> dict:
         done = {c.date for c in checkins if start <= c.date <= today}
         current, _ = streaks(habit, done, start, today)
         todays_checkin = next((c for c in checkins if c.date == today), None)
+        stored = next((d.count for d in habit.day_counts.all() if d.date == today), 0)
 
         entry = {
             "habit": habit,
             "done_today": todays_checkin is not None,
+            "count": count_on(habit, today, stored, todays_checkin is not None),
             "checkin": todays_checkin,
             "current_streak": current,
             "streak_unit": "weeks" if is_weekly(habit) else "days",
@@ -261,6 +270,12 @@ def habit_stats(habit: Habit, month: tuple[int, int] | None = None) -> dict:
         "completion_rate": completion_rate(habit, done, start, today),
         "total_checkins": len(all_days),
         "done_today": today in all_days,
+        "count_today": count_on(
+            habit,
+            today,
+            habit.day_counts.filter(date=today).values_list("count", flat=True).first(),
+            today in all_days,
+        ),
         "week_progress": None,
         "calendar": None,
     }

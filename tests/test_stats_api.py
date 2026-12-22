@@ -81,6 +81,7 @@ def test_daily_habit_stats(api, habit):
         "completion_rate": 50,  # 9 of the 18 days 2–19 Nov (today not counted yet)
         "total_checkins": 9,
         "done_today": False,
+        "count_today": 0,
         "week_progress": None,
         "calendar": None,
     }

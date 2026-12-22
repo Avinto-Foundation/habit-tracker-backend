@@ -19,12 +19,9 @@ from datetime import datetime, timedelta
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from badges import services as badges
-from challenges.services import progress_changed
-from feed.services import record_checkin
+from habits import services as checkins
 from habits.dates import local_date, user_today
 from habits.models import CheckIn
-from live import events as live
 
 from . import github
 from .models import GitHubAccount, GitHubHabitLink
@@ -114,9 +111,7 @@ def _check_in(habit, day, push, request=None) -> bool:
             defaults={"note": f"Pushed to {push['repo']}", "source": CheckIn.Source.GITHUB},
         )
         if created:
-            live.feed_created(record_checkin(checkin), request)
-            progress_changed(habit.pk, day)
-            badges.checked_in(checkin, request)
+            checkins.after_checkin(checkin, request)
     return created
 
 

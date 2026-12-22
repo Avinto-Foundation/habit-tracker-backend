@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import CheckIn, Habit
+from .models import CheckIn, DayCount, Habit
 
 
 @admin.register(Habit)
@@ -13,6 +13,7 @@ class HabitAdmin(admin.ModelAdmin):
     fieldsets = (
         (None, {"fields": ("owner", "name", "target", "icon", "color")}),
         ("Schedule", {"fields": ("schedule_type", "weekdays", "times_per_week")}),
+        ("Times a day", {"fields": ("daily_goal", "unit")}),
         ("Status", {"fields": ("archived", "created_at", "updated_at")}),
     )
 
@@ -30,3 +31,15 @@ class CheckInAdmin(admin.ModelAdmin):
     @admin.display(ordering="habit__owner__email")
     def owner(self, checkin: CheckIn):
         return checkin.habit.owner
+
+
+@admin.register(DayCount)
+class DayCountAdmin(admin.ModelAdmin):
+    """Taps so far on a day, for habits with a daily goal (e.g. 3 of 8 glasses)."""
+
+    list_display = ["habit", "date", "count", "updated_at"]
+    search_fields = ["habit__name", "habit__owner__email"]
+    autocomplete_fields = ["habit"]
+    readonly_fields = ["updated_at"]
+    date_hierarchy = "date"
+    list_select_related = ["habit"]
