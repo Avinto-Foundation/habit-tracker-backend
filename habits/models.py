@@ -7,6 +7,8 @@ from .dates import local_date
 
 DEFAULT_ICON = "✅"
 DEFAULT_COLOR = "#0F766E"  # the app's teal
+MAX_DAILY_GOAL = 50  # e.g. 8 glasses of water a day; 50 is plenty
+MAX_COUNT = 99  # the most taps counted in one day (people may go past their goal)
 
 validate_hex_color = RegexValidator(
     regex=r"^#[0-9A-Fa-f]{6}$",
@@ -69,6 +71,14 @@ class Habit(models.Model):
     target = models.CharField(
         max_length=80, blank=True, help_text='Optional goal shown with the habit, e.g. "20 pages".'
     )
+    daily_goal = models.PositiveSmallIntegerField(
+        default=1,
+        validators=[MinValueValidator(1), MaxValueValidator(MAX_DAILY_GOAL)],
+        help_text="Times a day to count it as done, e.g. 8 glasses of water. 1 = a single tick.",
+    )
+    unit = models.CharField(
+        max_length=20, blank=True, help_text='What is counted, e.g. "glasses" (optional).'
+    )
     icon = models.CharField(max_length=16, default=DEFAULT_ICON, validators=[validate_icon])
     color = models.CharField(max_length=7, default=DEFAULT_COLOR, validators=[validate_hex_color])
 
@@ -107,6 +117,10 @@ class Habit(models.Model):
                 | models.Q(times_per_week__gte=1, times_per_week__lte=7),
                 name="habit_times_per_week_1_to_7",
             ),
+            models.CheckConstraint(
+                condition=models.Q(daily_goal__gte=1, daily_goal__lte=MAX_DAILY_GOAL),
+                name="habit_daily_goal_1_to_50",
+            ),
         ]
 
     def __str__(self) -> str:
@@ -130,7 +144,9 @@ class Habit(models.Model):
 class CheckIn(models.Model):
     """"I did this habit on this day." At most one per habit per day.
 
-    `date` is the user's own calendar day (their profile time zone), not UTC.
+    `date` is the user's own calendar day (their profile time zone), not UTC. For a
+    habit with a daily goal above 1 (8 glasses of water), the check-in exists once
+    the goal is reached; the taps so far are kept in DayCount.
     """
 
     class Source(models.TextChoices):
@@ -151,3 +167,23 @@ class CheckIn(models.Model):
 
     def __str__(self) -> str:
         return f"{self.habit} on {self.date}"
+
+
+class DayCount(models.Model):
+    """How many times a habit was done on a day so far ("3 of 8 glasses"), for
+    habits with a daily goal. Reaching the goal creates the day's CheckIn; going
+    back below it removes the CheckIn. Days with no taps have no row."""
+
+    habit = models.ForeignKey(Habit, on_delete=models.CASCADE, related_name="day_counts")
+    date = models.DateField()
+    count = models.PositiveSmallIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["date"]
+        constraints = [
+            models.UniqueConstraint(fields=["habit", "date"], name="one_count_per_habit_per_day"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.habit} on {self.date}: {self.count}"

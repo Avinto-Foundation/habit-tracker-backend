@@ -1,3 +1,5 @@
+from datetime import date
+
 from rest_framework import serializers
 
 from .dates import is_today_or_yesterday, user_today
@@ -26,6 +28,8 @@ class HabitSerializer(serializers.ModelSerializer):
             "id",
             "name",
             "target",
+            "daily_goal",
+            "unit",
             "icon",
             "color",
             "schedule_type",
@@ -43,6 +47,9 @@ class HabitSerializer(serializers.ModelSerializer):
 
     def validate_color(self, value: str) -> str:
         return value.upper()
+
+    def validate_unit(self, value: str) -> str:
+        return value.strip()
 
     def validate(self, attrs: dict) -> dict:
         """Check the schedule as a whole.
@@ -75,6 +82,22 @@ class HabitSerializer(serializers.ModelSerializer):
 ONLY_TODAY_OR_YESTERDAY = "You can only check in for today or yesterday."
 
 
+def check_day(habit: Habit, day) -> date:
+    """The rules for checking in (or counting) on `day` (None = today). Raises a
+    ValidationError for archived habits, days other than today / yesterday and days
+    before the habit was created."""
+    if habit.archived:
+        raise serializers.ValidationError(
+            {"habit": "This habit is archived. Unarchive it to check in."}
+        )
+    day = day or user_today(habit.owner)
+    if not is_today_or_yesterday(day, habit.owner):
+        raise serializers.ValidationError({"date": ONLY_TODAY_OR_YESTERDAY})
+    if day < habit.created_on():
+        raise serializers.ValidationError({"date": "That's before you created this habit."})
+    return day
+
+
 class CheckInSerializer(serializers.ModelSerializer):
     """A check-in as the API shows it. Also used to check in (POST).
 
@@ -92,19 +115,7 @@ class CheckInSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "habit", "source", "created_at"]
 
     def validate(self, attrs: dict) -> dict:
-        habit = self.context["habit"]
-        if habit.archived:
-            raise serializers.ValidationError(
-                {"habit": "This habit is archived. Unarchive it to check in."}
-            )
-
-        day = attrs.get("date", user_today(habit.owner))
-        if not is_today_or_yesterday(day, habit.owner):
-            raise serializers.ValidationError({"date": ONLY_TODAY_OR_YESTERDAY})
-        if day < habit.created_on():
-            raise serializers.ValidationError({"date": "That's before you created this habit."})
-
-        attrs["date"] = day
+        attrs["date"] = check_day(self.context["habit"], attrs.get("date"))
         return attrs
 
     def create(self, validated_data: dict) -> CheckIn:
@@ -122,6 +133,26 @@ class CheckInSerializer(serializers.ModelSerializer):
             checkin.note = validated_data["note"]
             checkin.save(update_fields=["note"])
         return checkin
+
+
+class CountChangeSerializer(serializers.Serializer):
+    """POST /api/habits/<id>/count/: one more, or one less."""
+
+    change = serializers.ChoiceField(choices=[1, -1], help_text="1 = one more, -1 = one less.")
+    date = serializers.DateField(
+        required=False, help_text="YYYY-MM-DD. Today or yesterday. Default: today."
+    )
+
+
+class DayStateSerializer(serializers.Serializer):
+    """A habit's progress on one day."""
+
+    date = serializers.DateField()
+    count = serializers.IntegerField(help_text="Times done so far that day.")
+    daily_goal = serializers.IntegerField(help_text="Times needed for the day to count.")
+    unit = serializers.CharField(help_text='e.g. "glasses"; may be empty.')
+    done = serializers.BooleanField(help_text="The goal is reached (the day is checked in).")
+    checkin = CheckInSerializer(allow_null=True, help_text="The day's check-in, once done.")
 
 
 class CheckInNoteSerializer(serializers.ModelSerializer):
@@ -201,6 +232,9 @@ class HabitStatsSerializer(serializers.Serializer):
     )
     total_checkins = serializers.IntegerField()
     done_today = serializers.BooleanField()
+    count_today = serializers.IntegerField(
+        help_text="Times done today (at least `daily_goal` once it's done)."
+    )
     week_progress = WeekProgressSerializer(
         allow_null=True, help_text="Only for 'times per week' habits."
     )
@@ -215,6 +249,9 @@ class TodayHabitSerializer(serializers.Serializer):
 
     habit = HabitSerializer()
     done_today = serializers.BooleanField()
+    count = serializers.IntegerField(
+        help_text="Times done today; the habit's `daily_goal` says how many are needed."
+    )
     checkin = CheckInSerializer(allow_null=True, help_text="Today's check-in, if done.")
     current_streak = serializers.IntegerField()
     streak_unit = serializers.ChoiceField(choices=["days", "weeks"])

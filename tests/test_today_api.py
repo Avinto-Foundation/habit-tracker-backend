@@ -175,7 +175,8 @@ def test_number_of_queries_does_not_grow_with_habits(api, make_habit, django_ass
     for n in range(10):
         make_habit(f"Habit {n}", checkins=[18, 19, 20])
 
-    with django_assert_num_queries(2):  # 1 for habits + 1 for all their check-ins
+    # 1 for habits + 1 for all their check-ins + 1 for today's counts (daily goals)
+    with django_assert_num_queries(3):
         response = api.get(URL)
 
     assert len(response.json()["due"]) == 10

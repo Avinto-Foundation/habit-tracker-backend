@@ -211,9 +211,12 @@ All days are in **your profile's time zone**. You only ever see your own habits;
 | GET | `/api/habits/<id>/checkins/?from=&to=` | Check-ins (dates inclusive) |
 | POST | `/api/habits/<id>/checkins/` | Check in for today, or yesterday with `{"date": "YYYY-MM-DD"}`. Safe to send twice (201 new, 200 already done) |
 | PATCH | `/api/habits/<id>/checkins/<date>/` | Edit the note |
-| DELETE | `/api/habits/<id>/checkins/<date>/` | Undo (today or yesterday only) |
+| DELETE | `/api/habits/<id>/checkins/<date>/` | Undo (today or yesterday only); also clears that day's count |
+| POST | `/api/habits/<id>/count/` | One more `{"change": 1}` or one less `{"change": -1}` (today, or yesterday with `date`), for habits done several times a day. Returns `count`, `daily_goal`, `done` |
 
 **Streak rules:** days the habit isn't scheduled don't count; weekly habits count weeks that met the goal; today isn't "missed" until it's over.
+
+**Times a day:** a habit's `daily_goal` (1–50, default 1) says how many times a day it takes, with an optional `unit`, e.g. 8 `glasses` of water. Each tap on `/count/` adds one; the day is **checked in once the goal is reached** (and undone if it drops below), so streaks, challenges, points, reminders and the feed only count finished days, and the feed gets one post, not one per glass. Ticking it off in one go (or by GitHub) counts as the full goal. Habits with goal 1 work as before. The Today page shows each habit's `count`; stats show `count_today`.
 
 ### Friends endpoints
 

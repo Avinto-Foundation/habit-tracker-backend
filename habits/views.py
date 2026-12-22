@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
@@ -12,22 +13,22 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
-from badges import services as badges
-from challenges.services import progress_changed
-from feed.services import record_checkin
-from live import events as live
 from premium import services as premium
 
-from .dates import is_today_or_yesterday
-from .models import CheckIn, Habit
+from . import services
+from .dates import is_today_or_yesterday, user_today
+from .models import CheckIn, DayCount, Habit
 from .serializers import (
     CheckInNoteSerializer,
     CheckInSerializer,
+    CountChangeSerializer,
     DateRangeSerializer,
+    DayStateSerializer,
     HabitSerializer,
     HabitStatsSerializer,
     MonthQuerySerializer,
     TodaySerializer,
+    check_day,
 )
 from .streaks import habit_stats, today_overview
 
@@ -155,9 +156,13 @@ class HabitViewSet(viewsets.ModelViewSet):
     )
     @action(detail=False, methods=["get"])
     def today(self, request):
+        today = user_today(request.user)
         habits = (
             Habit.objects.filter(owner=request.user, archived=False)
-            .prefetch_related("checkins")
+            .prefetch_related(
+                "checkins",
+                Prefetch("day_counts", queryset=DayCount.objects.filter(date=today)),
+            )
             .order_by("created_at", "id")
         )
         return Response(TodaySerializer(today_overview(request.user, habits)).data)
@@ -190,6 +195,33 @@ class HabitViewSet(viewsets.ModelViewSet):
         query.is_valid(raise_exception=True)
         stats = habit_stats(habit, month=query.validated_data.get("month"))
         return Response(HabitStatsSerializer(stats).data)
+
+    @extend_schema(
+        summary="One more / one less (habits with a daily goal)",
+        description=(
+            "For habits done several times a day, e.g. 8 glasses of water: `change` 1 adds "
+            "one, -1 takes one away, for **today** or **yesterday** (`date`), like checking "
+            "in. Reaching the habit's `daily_goal` checks the day in (streaks, challenges, "
+            "points and the feed count it then, once); going back below it undoes the "
+            "check-in. Works for every habit: with `daily_goal` 1, one tap checks it in.\n\n"
+            "A day that was ticked off in one go (or by GitHub) counts as `daily_goal`. "
+            + ONLY_YOURS
+        ),
+        request=CountChangeSerializer,
+        examples=[
+            OpenApiExample("One more glass", value={"change": 1}, request_only=True),
+            OpenApiExample("Tapped by mistake", value={"change": -1}, request_only=True),
+        ],
+        responses=DayStateSerializer,
+    )
+    @action(detail=True, methods=["post"])
+    def count(self, request, pk=None):
+        habit = self.get_object()
+        serializer = CountChangeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        day = check_day(habit, serializer.validated_data.get("date"))
+        state = services.change_count(habit, day, serializer.validated_data["change"], request)
+        return Response(DayStateSerializer(state).data)
 
 
 # --- Check-ins -------------------------------------------------------------------
@@ -265,12 +297,7 @@ class CheckInListCreateView(HabitCheckInsMixin, generics.GenericAPIView):
         with transaction.atomic():
             checkin = serializer.save()
             if serializer.was_created:
-                # Friends and squad mates see it in their feed (and live, if it's open).
-                live.feed_created(record_checkin(checkin), request)
-                # Squads see the challenge leaderboard move (if it counts for one).
-                progress_changed(checkin.habit_id, checkin.date)
-                # Maybe a new badge (first check-in, a streak...).
-                badges.checked_in(checkin, request)
+                services.after_checkin(checkin, request)
         code = status.HTTP_201_CREATED if serializer.was_created else status.HTTP_200_OK
         return Response(serializer.data, status=code)
 
@@ -303,10 +330,5 @@ class CheckInDetailView(HabitCheckInsMixin, generics.GenericAPIView):
         checkin = self.get_object()
         if not is_today_or_yesterday(checkin.date, request.user):
             raise ValidationError({"date": "You can only undo today's or yesterday's check-in."})
-        activity = getattr(checkin, "activity", None)
-        if activity is not None:
-            live.feed_deleted(activity)
-        habit_id, day = checkin.habit_id, checkin.date
-        checkin.delete()
-        progress_changed(habit_id, day)
+        services.undo_checkin(checkin)  # also clears the day's count
         return Response(status=status.HTTP_204_NO_CONTENT)
