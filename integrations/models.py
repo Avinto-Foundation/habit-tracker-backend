@@ -51,8 +51,14 @@ class GitHubHabitLink(models.Model):
     last_event_id = models.BigIntegerField(
         null=True,
         blank=True,
-        help_text="The newest GitHub event already looked at. Every event is used once, "
-        "so an auto check-in that was undone doesn't come back.",
+        help_text="The newest GitHub event already looked at (links to any repository). "
+        "Every event is used once, so an auto check-in that was undone doesn't come back.",
+    )
+    last_commit_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When the newest commit already looked at was made (links to one "
+        "repository). Every commit is used once, like events.",
     )
     created_at = models.DateTimeField(auto_now_add=True)
 

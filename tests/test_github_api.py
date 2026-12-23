@@ -104,6 +104,16 @@ def push(event_id, at, repo="octo/app", kind="PushEvent"):
     }
 
 
+def commit(sha, at, author="octo"):
+    """A commit as GitHub's commits API lists it. `at` is a UTC datetime."""
+    stamp = at.strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {
+        "sha": sha,
+        "commit": {"committer": {"date": stamp}, "author": {"date": stamp}, "message": "x"},
+        "author": {"login": author},
+    }
+
+
 def answer(status_code=200, data=None):
     response = mock.Mock(status_code=status_code)
     response.json.return_value = data
@@ -118,6 +128,8 @@ class FakeGitHub:
     def __init__(self):
         self.user = {"id": 101, "login": "octo"}
         self.events = []  # newest first, like GitHub
+        # {"owner/name": [commit, ...]} newest first, or "empty" (409) / 401; others 404
+        self.commits = {}
         self.token_answer = {"access_token": TOKEN, "token_type": "bearer", "scope": ""}
         self.events_status = 200
         self.down = False  # True: every request fails to connect
@@ -134,6 +146,15 @@ class FakeGitHub:
         assert timeout, "every request needs a timeout"
         if url == f"{github.API}/user":
             return answer(200, self.user)
+        if url.startswith(f"{github.API}/repos/") and url.endswith("/commits"):
+            repo = url[len(f"{github.API}/repos/") : -len("/commits")]
+            if repo not in self.commits:
+                return answer(404, {"message": "Not Found"})
+            if self.commits[repo] == "empty":
+                return answer(409, {"message": "Git Repository is empty."})
+            if self.commits[repo] == 401:
+                return answer(401, {"message": "Bad credentials"})
+            return answer(200, self.commits[repo])
         if url.startswith(f"{github.API}/users/"):
             login = url.split("/")[4]
             if self.renamed_to and login != self.renamed_to:
@@ -423,14 +444,14 @@ def test_cant_link_someone_elses_habit(sam, aarav):
 def test_changing_the_repository_starts_afresh(sam):
     connect(sam)
     habit = make_habit(sam)
-    GitHubHabitLink.objects.create(habit=habit, repo="octo/app", last_event_id=50)
+    GitHubHabitLink.objects.create(habit=habit, repo="octo/app", last_event_id=50, last_commit_at=NOW)
 
     link(sam, habit, "Octo/App")  # only the capitals: nothing to start again
     assert GitHubHabitLink.objects.get(habit=habit).last_event_id == 50
 
     link(sam, habit, "octo/other")
     saved = GitHubHabitLink.objects.get(habit=habit)
-    assert (saved.repo, saved.last_event_id) == ("octo/other", None)
+    assert (saved.repo, saved.last_event_id, saved.last_commit_at) == ("octo/other", None, None)
     assert GitHubHabitLink.objects.count() == 1
 
 
@@ -529,16 +550,110 @@ def test_odd_events_are_skipped(sam, linked, fake_github):
     assert sync(sam).data["created"] == 1
 
 
-def test_a_repository_link_only_counts_that_repository(sam, linked, fake_github):
-    GitHubHabitLink.objects.filter(habit=linked).update(repo="octo/app")
+# --- Habits linked to one repository: commits (instant) --------------------------------
+
+
+@pytest.fixture
+def repo_linked(sam):
+    """Sam connected GitHub and linked "Code" to octo/app."""
+    connect(sam)
+    habit = make_habit(sam)
+    GitHubHabitLink.objects.create(habit=habit, repo="octo/app")
+    return habit
+
+
+def test_a_commit_to_the_repository_checks_the_habit_in_straight_away(
+    sam, repo_linked, fake_github
+):
+    # Pushed a minute ago: in the commits list already, not in the activity list yet.
+    fake_github.commits = {"octo/app": [commit("abc", NOW - timedelta(minutes=1))]}
+
+    response = sync(sam)
+
+    assert response.data["created"] == 1
+    saved = CheckIn.objects.get(habit=repo_linked)
+    assert (saved.date, saved.source, saved.note) == (TODAY, "github", "Pushed to octo/app")
+    # Asked for that repository's commits by the connected user, since yesterday
+    # began in Kathmandu (19 Nov 00:00 = 18 Nov 18:15 UTC); the activity list isn't needed.
+    [(_, url, kwargs)] = fake_github.gets()
+    assert url == f"{github.API}/repos/octo/app/commits"
+    assert kwargs["params"] == {"author": "octo", "since": "2026-11-18T18:15:00Z", "per_page": 100}
+    assert GitHubAccount.objects.get().last_sync_error == ""
+
+
+def test_commits_today_and_yesterday_count(sam, repo_linked, fake_github):
+    fake_github.commits = {
+        "octo/app": [
+            commit("b", NOW - timedelta(hours=1)),
+            commit("a", NOW - timedelta(days=1)),
+        ]
+    }
+
+    assert sync(sam).data["created"] == 2
+    assert set(CheckIn.objects.values_list("date", flat=True)) == {TODAY, YESTERDAY}
+
+
+def test_a_repository_link_only_counts_that_repository(sam, repo_linked, fake_github):
     other = make_habit(sam, "Docs")
     GitHubHabitLink.objects.create(habit=other, repo="octo/docs")
-    fake_github.events = [push(10, NOW - timedelta(hours=1), repo="Octo/App")]
+    fake_github.commits = {"octo/app": [commit("a", NOW)], "octo/docs": []}
 
     sync(sam)
 
-    assert CheckIn.objects.filter(habit=linked).exists()  # case doesn't matter
+    assert CheckIn.objects.filter(habit=repo_linked).exists()
     assert not CheckIn.objects.filter(habit=other).exists()
+
+
+def test_each_commit_is_used_once(sam, repo_linked, fake_github):
+    fake_github.commits = {"octo/app": [commit("a", NOW - timedelta(minutes=5))]}
+    sync(sam)
+    client_for(sam).delete(f"{reverse('habit-checkins', args=[repo_linked.pk])}{TODAY}/")
+
+    assert sync(sam).data["created"] == 0  # the undo sticks
+    assert not CheckIn.objects.exists()
+
+    fake_github.commits["octo/app"].insert(0, commit("b", NOW))  # a new commit counts
+    assert sync(sam).data["created"] == 1
+
+
+def test_a_private_or_missing_repository_is_reported(sam, repo_linked, fake_github):
+    other = make_habit(sam, "Docs")
+    GitHubHabitLink.objects.create(habit=other, repo="octo/docs")
+    fake_github.commits = {"octo/docs": [commit("a", NOW)]}  # octo/app: 404
+
+    response = sync(sam)
+
+    assert response.data["created"] == 1  # the other habit still synced
+    assert response.data["status"]["last_sync_error"] == (
+        "Couldn't read octo/app: it must be a public repository."
+    )
+
+
+def test_an_empty_repository_is_fine(sam, repo_linked, fake_github):
+    fake_github.commits = {"octo/app": "empty"}
+
+    response = sync(sam)
+
+    assert response.data["created"] == 0
+    assert response.data["status"]["last_sync_error"] == ""
+
+
+def test_repository_and_any_repository_links_together(sam, linked, fake_github):
+    docs = make_habit(sam, "Docs")
+    GitHubHabitLink.objects.create(habit=docs, repo="octo/docs")
+    fake_github.events = [push(10, NOW - timedelta(hours=1), repo="octo/other")]
+    fake_github.commits = {"octo/docs": [commit("a", NOW - timedelta(hours=1))]}
+
+    assert sync(sam).data["created"] == 2
+    assert CheckIn.objects.filter(habit__in=[linked, docs]).count() == 2
+
+
+def test_removed_access_is_reported_for_repository_links_too(sam, repo_linked, fake_github):
+    fake_github.commits = {"octo/app": 401}
+
+    response = sync(sam)
+
+    assert "Connect GitHub again" in response.data["status"]["last_sync_error"]
 
 
 def test_already_done_days_stay_as_they_are(sam, linked, fake_github):
