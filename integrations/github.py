@@ -1,4 +1,5 @@
-"""Talking to GitHub: the "Connect GitHub" (OAuth) flow and reading someone's pushes.
+"""Talking to GitHub: the "Connect GitHub" (OAuth) flow and reading someone's pushes
+and commits.
 
 Connecting works like "Sign in with Google", but for permission rather than login:
 
@@ -17,6 +18,7 @@ Everything GitHub returns is checked before use; any network trouble or odd answ
 becomes `GitHubError`.
 """
 
+from datetime import datetime, timezone as dt_timezone
 from urllib.parse import urlencode
 
 import requests
@@ -40,7 +42,12 @@ class TokenRevoked(GitHubError):
 
 
 class NotFound(GitHubError):
-    """GitHub says there's no such user (e.g. they changed their username)."""
+    """GitHub says there's no such user (e.g. they changed their username), or no such
+    public repository."""
+
+
+class EmptyRepository(GitHubError):
+    """The repository exists but has no commits yet."""
 
 
 def is_configured() -> bool:
@@ -138,6 +145,8 @@ def _get(path: str, token: str, params: dict | None = None):
         raise TokenRevoked("GitHub access was removed. Connect GitHub again.")
     if response.status_code == 404:
         raise NotFound("GitHub couldn't find that.")
+    if response.status_code == 409:  # e.g. the repository is empty
+        raise EmptyRepository("The repository has no commits yet.")
     if response.status_code != 200:
         raise GitHubError(f"GitHub answered with an error ({response.status_code}).")
     try:
@@ -182,3 +191,38 @@ def recent_pushes(login: str, token: str) -> list[dict]:
         except (KeyError, TypeError, ValueError):
             continue  # skip anything odd rather than failing the whole sync
     return sorted(pushes, key=lambda push: push["id"])
+
+
+def recent_commits(repo: str, author: str, since: datetime, token: str) -> list[dict]:
+    """Commits to `repo` ("owner/name") by the GitHub user `author`, made since
+    `since`, oldest first, each as {"sha": str, "repo": repo, "created_at": "ISO time"}.
+
+    Unlike the events list, a commit shows up here as soon as it's pushed. Only
+    public repositories can be read (we ask for no permissions): a private or
+    missing one gives NotFound.
+    """
+    params = {
+        "author": author,
+        "since": since.astimezone(dt_timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "per_page": 100,
+    }
+    try:
+        data = _get(f"/repos/{repo}/commits", token, params=params)
+    except EmptyRepository:
+        return []
+    if not isinstance(data, list):
+        raise GitHubError("GitHub answered something unexpected.")
+    commits = []
+    for item in data:
+        try:
+            commits.append(
+                {
+                    "sha": str(item["sha"]),
+                    "repo": repo,
+                    # When the commit was made (also for commits edited on github.com).
+                    "created_at": str(item["commit"]["committer"]["date"]),
+                }
+            )
+        except (KeyError, TypeError):
+            continue  # skip anything odd rather than failing the whole sync
+    return sorted(commits, key=lambda commit: commit["created_at"])

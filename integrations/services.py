@@ -2,19 +2,26 @@
 
 How a sync works, for one person:
 
-1. Ask GitHub for their recent pushes (public ones only).
-2. For each habit linked to GitHub, look at the pushes it hasn't seen yet (newer
-   than its `last_event_id`), to any repository or only to its own `repo`.
-3. A push on **today or yesterday** (in the person's time zone, the same rule as
-   ticking a habit off by hand) checks the habit in for that day, unless it's
-   already done. It shows in the feed and counts for challenges like any check-in.
-4. Remember the newest push seen, so every push is used only once: undoing an
-   automatic check-in sticks.
+1. Habits linked to **one repository** read that repository's commits by the
+   person (made since yesterday). GitHub lists a commit as soon as it's pushed, so
+   "push, then Sync now" ticks the habit off straight away.
+2. Habits linked to **any repository** read the person's recent pushes from
+   GitHub's activity list (the only list across all repositories; GitHub can take
+   from seconds to hours to add a push to it).
+3. A commit or push on **today or yesterday** (in the person's time zone, the same
+   rule as ticking a habit off by hand) checks the habit in for that day, unless
+   it's already done. It shows in the feed and counts for challenges like any
+   check-in.
+4. Remember the newest commit / push seen (`last_commit_at` / `last_event_id`), so
+   each is used only once: undoing an automatic check-in sticks.
+
+Public repositories only: we ask GitHub for no permissions.
 
 Runs every 15 minutes (`manage.py sync_github`) and when the person taps "Sync now".
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -84,7 +91,8 @@ def link_habit(habit, repo: str) -> GitHubHabitLink:
     if not created and link.repo.lower() != repo.lower():
         link.repo = repo
         link.last_event_id = None
-        link.save(update_fields=["repo", "last_event_id"])
+        link.last_commit_at = None
+        link.save(update_fields=["repo", "last_event_id", "last_commit_at"])
     elif not created and link.repo != repo:  # only the capitals changed
         link.repo = repo
         link.save(update_fields=["repo"])
@@ -103,7 +111,8 @@ def _parse_time(value: str) -> datetime | None:
 
 
 def _check_in(habit, day, push, request=None) -> bool:
-    """Check `habit` in for `day` because of `push`; False if it was already done."""
+    """Check `habit` in for `day` because of `push` (a push or a commit, with its
+    `repo`); False if it was already done."""
     with transaction.atomic():
         checkin, created = CheckIn.objects.get_or_create(
             habit=habit,
@@ -145,15 +154,64 @@ def sync_account(account: GitHubAccount, request=None) -> int:
         try:
             if token is None:
                 raise github.TokenRevoked("Please connect GitHub again.")
-            pushes = _fetch_pushes(account, token)
+            created, error = _sync_links(account, token, links, request)
         except github.GitHubError as problem:
-            error = str(problem)[:200]
-        else:
-            created = _apply_pushes(user, links, pushes, request)
+            error = str(problem)
 
     account.last_synced_at = timezone.now()
-    account.last_sync_error = error
+    account.last_sync_error = error[:200]
     account.save(update_fields=["last_synced_at", "last_sync_error"])
+    return created
+
+
+def _sync_links(account, token, links, request=None) -> tuple[int, str]:
+    """Check habits in from GitHub: commits for links to one repository, pushes for
+    links to any. Returns (check-ins made, a problem to show or ""). A repository
+    that can't be read is reported but doesn't stop the others; losing access or
+    GitHub being down (GitHubError) stops the whole sync."""
+    user = account.user
+    created = 0
+    problems = []
+
+    any_repo = [link for link in links if not link.repo]
+    if any_repo:
+        created += _apply_pushes(user, any_repo, _fetch_pushes(account, token), request)
+
+    since = _start_of_yesterday(user)
+    for link in (link for link in links if link.repo):
+        try:
+            commits = github.recent_commits(link.repo, account.login, since, token)
+        except github.NotFound:
+            problems.append(f"Couldn't read {link.repo}: it must be a public repository.")
+            continue
+        created += _apply_commits(user, link, commits, request)
+    return created, " ".join(problems)
+
+
+def _start_of_yesterday(user) -> datetime:
+    """Midnight at the start of yesterday, in the user's time zone."""
+    yesterday = user_today(user) - timedelta(days=1)
+    return datetime.combine(yesterday, time.min, tzinfo=ZoneInfo(user.timezone))
+
+
+def _apply_commits(user, link, commits, request=None) -> int:
+    """Check `link`'s habit in from commits it hasn't seen yet (oldest first)."""
+    today = user_today(user)
+    days = {today, today - timedelta(days=1)}  # the same rule as checking in by hand
+    started = link.habit.created_on()
+    newest = link.last_commit_at
+    created = 0
+    for commit in commits:
+        moment = _parse_time(commit["created_at"])
+        if moment is None or (link.last_commit_at and moment <= link.last_commit_at):
+            continue
+        newest = max(newest, moment) if newest else moment
+        day = local_date(moment, user)
+        if day in days and day >= started:
+            created += _check_in(link.habit, day, commit, request)
+    if newest != link.last_commit_at:
+        link.last_commit_at = newest
+        link.save(update_fields=["last_commit_at"])
     return created
 
 
