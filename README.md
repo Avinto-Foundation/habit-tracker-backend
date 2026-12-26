@@ -156,6 +156,11 @@ Create a `.env` file in the project root. Never commit `.env`; only commit `.env
 | `DB_PASSWORD` | PostgreSQL password | `your-password` |
 | `DB_HOST` | Database host | `localhost` |
 | `DB_PORT` | Database port | `5432` |
+| `DATABASE_URL` | *(deployed)* One database address instead of the `DB_*` values, e.g. from Neon | `postgresql://user:pass@host/db?sslmode=require` |
+| `CSRF_TRUSTED_ORIGINS` | *(deployed)* The backend's own https address, for the admin's login form | `https://api.example.com` |
+| `RESEND_API_KEY` | *(optional)* Send emails through Resend's web API (use this when deployed: hosts block SMTP) | `re_…` |
+| `MEDIA_STORAGE` | *(optional)* `files` (default, the `media/` folder) or `database` (photos kept in the database, for hosts that wipe their disk) | `database` |
+| `JOBS_SECRET` | *(deployed)* Secret for `POST /api/jobs/run/`, which an outside scheduler calls. Empty = that address is off | a long random string |
 | `CORS_ALLOWED_ORIGINS` | Frontend URL(s) allowed to call the API and open the live updates WebSocket | `http://localhost:5173` |
 | `REDIS_URL` | *(optional)* Redis for live updates and the cache; empty keeps them in memory (Docker sets it) | `redis://localhost:6379/0` |
 | `GOOGLE_CLIENT_ID` | OAuth Client ID from Google Cloud Console (same as frontend) | `1234-abc.apps.googleusercontent.com` |
@@ -171,6 +176,40 @@ Create a `.env` file in the project root. Never commit `.env`; only commit `.env
 | `GITHUB_REDIRECT_URI` | *(optional)* The OAuth App's callback URL. Default: `FRONTEND_URL` + `/github/callback` | `http://localhost:5173/github/callback` |
 
 **Emails in development:** by default nothing is really sent; emails (like password reset links) are printed in the terminal where `python manage.py runserver` is running. See `.env.example` to send real emails with Gmail.
+
+## Deploying (free)
+
+The live app runs on free plans: **Render** (this backend), **Neon** (PostgreSQL), **Resend** (email), **cron-job.org** (the regular jobs) and **Netlify** (the frontend, see its README). Every merge to `main` is deployed automatically.
+
+| Part | Where | Why |
+|---|---|---|
+| Backend | Render free web service (`render.yaml`) | Runs Daphne: the API and live updates |
+| Database | Neon free (1 GB, doesn't expire) | Render's free database is deleted after 30 days |
+| Redis | not needed | One server process: live updates and the cache stay in its memory |
+| Profile photos | the database (`MEDIA_STORAGE=database`) | Render's free disk is wiped on every deploy |
+| Email | Resend's web API (`RESEND_API_KEY`) | Render blocks SMTP ports |
+| Regular jobs | cron-job.org → `POST /api/jobs/run/` every 10 minutes | Free plans have no scheduler; the calls also keep the free server awake |
+
+**1. Database (Neon).** Create a project (region: Singapore), copy its **connection string** (`postgresql://…?sslmode=require`).
+
+**2. Backend (Render).** New → **Blueprint** → this repository. Render reads `render.yaml` and asks for the settings marked `sync: false`:
+
+| Setting | Value |
+|---|---|
+| `DATABASE_URL` | Neon's connection string |
+| `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS` | The frontend's address, e.g. `https://habitsquad.example.com` |
+| `ALLOWED_HOSTS` | The backend's own domain, if you add one (e.g. `api.example.com`); the `onrender.com` one is allowed already |
+| `CSRF_TRUSTED_ORIGINS` | The backend's https address(es), e.g. `https://habitsquad-api.onrender.com` |
+| `RESEND_API_KEY`, `DEFAULT_FROM_EMAIL` | From Resend, with a sender on your verified domain |
+| `GOOGLE_CLIENT_ID`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `VAPID_*` | As in local development |
+
+`SECRET_KEY` and `JOBS_SECRET` are made up by Render. The start command applies migrations, then starts Daphne. Create an admin with Render's **Shell**: `python manage.py createsuperuser`.
+
+**3. Regular jobs (cron-job.org).** New cronjob: URL `https://<backend>/api/jobs/run/`, every **10 minutes**, method **POST**, header `Authorization: Bearer <JOBS_SECRET>` (copy it from Render → Environment). It runs `send_reminders`, `check_pledges`, `check_premium`, `finish_challenges` and `sync_github`; each only does what's due, so running often is safe.
+
+**4. Outside services.** Add the frontend's address to Google's **Authorized JavaScript origins**, and set the GitHub OAuth App's homepage and callback (`<frontend>/github/callback`). eSewa stays in test mode (`ESEWA_MODE=sandbox`).
+
+**Limits of the free plans:** if the jobs calls stop, Render puts the backend to sleep after 15 minutes and the next visit waits about a minute; Neon holds 1 GB; one small server, fine for a demo, not for many users.
 
 ## API documentation
 
