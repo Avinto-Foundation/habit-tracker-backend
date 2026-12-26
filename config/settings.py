@@ -9,6 +9,7 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
+import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
@@ -35,6 +36,13 @@ def env_list(name: str, default: str = "") -> list[str]:
 SECRET_KEY = env("SECRET_KEY")
 DEBUG = env("DEBUG", "False").lower() == "true"
 ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "localhost,127.0.0.1")
+# Render sets RENDER_EXTERNAL_HOSTNAME (e.g. habitsquad-api.onrender.com): allow it too.
+if os.environ.get("RENDER_EXTERNAL_HOSTNAME"):
+    ALLOWED_HOSTS.append(os.environ["RENDER_EXTERNAL_HOSTNAME"])
+
+# Sites that may send forms to this server over HTTPS (the admin's login form),
+# e.g. https://api.example.com. Needed when deployed.
+CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS", "")
 
 
 # --- Apps -------------------------------------------------------------------
@@ -72,6 +80,7 @@ INSTALLED_APPS = [
     "staff",
     "payments",
     "premium",
+    "files",
 ]
 
 MIDDLEWARE = [
@@ -84,6 +93,11 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+
+# Deployed (DEBUG off): WhiteNoise serves the admin's CSS/JS (static files) without
+# a separate server. Locally `runserver` serves them itself.
+if not DEBUG:
+    MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
 
 ROOT_URLCONF = "config.urls"
 
@@ -130,16 +144,24 @@ else:
 
 # --- Database (PostgreSQL) --------------------------------------------------
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": env("DB_NAME", "habit_tracker"),
-        "USER": env("DB_USER", "postgres"),
-        "PASSWORD": env("DB_PASSWORD"),
-        "HOST": env("DB_HOST", "localhost"),
-        "PORT": env("DB_PORT", "5432"),
+# Deployed: one address from the database host, e.g. Neon's
+# postgresql://user:password@host/dbname?sslmode=require (sslmode stays as given).
+# Locally and in Docker: the separate DB_* values.
+DATABASE_URL = env("DATABASE_URL", "")
+
+if DATABASE_URL:
+    DATABASES = {"default": dj_database_url.parse(DATABASE_URL)}
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": env("DB_NAME", "habit_tracker"),
+            "USER": env("DB_USER", "postgres"),
+            "PASSWORD": env("DB_PASSWORD"),
+            "HOST": env("DB_HOST", "localhost"),
+            "PORT": env("DB_PORT", "5432"),
+        }
     }
-}
 
 
 # --- Auth -------------------------------------------------------------------
@@ -232,9 +254,17 @@ FRONTEND_URL = env("FRONTEND_URL", "http://localhost:5173").rstrip("/")
 PASSWORD_RESET_TIMEOUT = 60 * 60
 
 # By default emails are printed in the runserver terminal instead of being sent.
-# To really send them, set EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
-# and the EMAIL_HOST_* values in .env (see .env.example).
-EMAIL_BACKEND = env("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
+# To really send them, either:
+# - set RESEND_API_KEY: sent through Resend's web API (HTTPS). Use this when
+#   deployed: hosts like Render block the ports SMTP needs.
+# - or set EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend and the
+#   EMAIL_HOST_* values (see .env.example).
+RESEND_API_KEY = env("RESEND_API_KEY", "")
+if RESEND_API_KEY:
+    EMAIL_BACKEND = "anymail.backends.resend.EmailBackend"
+    ANYMAIL = {"RESEND_API_KEY": RESEND_API_KEY}
+else:
+    EMAIL_BACKEND = env("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
 EMAIL_HOST = env("EMAIL_HOST", "smtp.gmail.com")
 EMAIL_PORT = int(env("EMAIL_PORT", "587"))
 EMAIL_USE_TLS = env("EMAIL_USE_TLS", "True").lower() == "true"
@@ -323,14 +353,44 @@ USE_TZ = True
 
 # --- Static files -----------------------------------------------------------
 
+# The admin's CSS and JS. `collectstatic` copies them into STATIC_ROOT when
+# deploying; WhiteNoise (see MIDDLEWARE) serves them, compressed.
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 # --- Uploaded files (profile photos) ------------------------------------------
 
-# Saved in <project>/media/ and served at /media/... (by Django itself only while
-# DEBUG is on; a real server or cloud storage serves them in production).
+# Served at /media/... . Where they're kept (MEDIA_STORAGE):
+# - "files" (default): in <project>/media/ (served by Django while DEBUG is on).
+# - "database": in the database (files/storage.py), for hosts whose disk is wiped
+#   on every deploy (e.g. Render's free plan). Photos are small (512 px WebP).
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_STORAGE = env("MEDIA_STORAGE", "files")
+if MEDIA_STORAGE not in ("files", "database"):
+    raise ImproperlyConfigured('MEDIA_STORAGE must be "files" or "database".')
+
+STORAGES = {
+    "default": {
+        "BACKEND": "files.storage.DatabaseStorage"
+        if MEDIA_STORAGE == "database"
+        else "django.core.files.storage.FileSystemStorage"
+    },
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+}
+
+
+# --- Running behind a host's proxy (deployed) ------------------------------------
+
+if not DEBUG:
+    # The host (Render) handles HTTPS and tells Django the visit was secure with
+    # this header, so links, redirects and secure cookies use https://.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+
+# The secret that lets an outside scheduler (e.g. cron-job.org) run the regular
+# jobs through POST /api/jobs/run/ (see config/jobs.py). Empty: that address is off.
+JOBS_SECRET = env("JOBS_SECRET", "")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
